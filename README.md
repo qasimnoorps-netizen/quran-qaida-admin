@@ -1,2 +1,3 @@
-# quran-qaida-admin
-Quran Qaida Highlight admin panel (user add/delete)
+# Quran Qaida Highlight — Admin Panel
+
+Sirf admin Gmail se login hota hai. Yahan se user add/delete karen, sessions dekhen aur user ko logout karwayen.
