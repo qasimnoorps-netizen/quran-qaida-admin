@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="ur" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quran Qaida Highlight — Admin Panel</title>
+<style>
+  *{box-sizing:border-box} body{margin:0;font-family:system-ui,Arial,sans-serif;background:#07332e;color:#eafff8}
+  .wrap{max-width:860px;margin:0 auto;padding:24px 16px 60px}
+  h1{font-size:26px;margin:8px 0 4px} .sub{color:#bfe3da;margin:0 0 20px}
+  .card{background:#0b463f;border:1px solid #17685c;border-radius:14px;padding:18px;margin:16px 0}
+  button{background:#0e7c7b;color:#fff;border:0;border-radius:10px;padding:11px 18px;font-size:16px;cursor:pointer}
+  button:hover{background:#0a6564} button.danger{background:#b3261e} button.small{padding:7px 12px;font-size:14px}
+  input{width:100%;padding:12px;border-radius:10px;border:1px solid #2a7a6e;font-size:16px;margin:8px 0}
+  table{width:100%;border-collapse:collapse} th,td{text-align:left;padding:10px 8px;border-bottom:1px solid #17685c;vertical-align:top;word-break:break-all}
+  .msg{color:#ffd166;min-height:22px} .muted{color:#9fc9bf;font-size:14px}
+  .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center} .grow{flex:1;min-width:220px}
+  #panel{display:none}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Quran Qaida Highlight — Admin Panel</h1>
+  <p class="sub">Sirf admin Gmail (qasimnoorps@gmail.com) se login hoga. Yahan se user add / delete karen.</p>
+  <div class="card" id="loginCard">
+    <p id="loginMsg" class="msg"></p>
+    <button id="loginBtn">Gmail se Login karen</button>
+  </div>
+  <div id="panel">
+    <div class="card"><div class="row"><div class="grow"><b id="who"></b></div>
+      <button class="small" id="logoutBtn">Logout</button></div></div>
+    <div class="card">
+      <h2>Naya user add karen</h2>
+      <input id="newEmail" type="email" placeholder="student@gmail.com" autocomplete="off">
+      <input id="newName" type="text" placeholder="Naam (ikhtiyari)" autocomplete="off">
+      <button id="addBtn">User Add karen</button>
+      <p id="addMsg" class="msg"></p>
+    </div>
+    <div class="card">
+      <h2>Allowed users</h2>
+      <p class="muted">Delete karne se user ki app internet ate hi band ho jayegi. "Logout karwayen" se us ka maujooda mobile logout ho jayega, lekin woh dobara login kar sakega.</p>
+      <div style="overflow-x:auto"><table>
+        <thead><tr><th>Gmail</th><th>Naam</th><th>Mobile / Aakhri login</th><th>Action</th></tr></thead>
+        <tbody id="usersBody"><tr><td colspan="4">Load ho raha hai…</td></tr></tbody>
+      </table></div>
+      <p id="listMsg" class="msg"></p>
+    </div>
+  </div>
+</div>
+<script>window.FIREBASE_CONFIG = {"apiKey": "AIzaSyCiyQZib4Bxdi6Yu2r_MDYX1KmDCet41ps", "authDomain": "quran-qaida-highlight.firebaseapp.com", "projectId": "quran-qaida-highlight", "messagingSenderId": "690316271238"};</script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script>
+var ADMIN = "qasimnoorps@gmail.com";
+var db = null, auth = null, sessions = {}, unsubUsers = null, unsubSessions = null;
+function $(id){ return document.getElementById(id); }
+function esc(s){ return String(s==null?"":s).replace(/[&<>"']/g,function(c){
+  return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]; }); }
+async function init(){
+  var config = null;
+  try {
+    var r = await fetch("/__/firebase/init.json");
+    if (r.ok) config = await r.json();
+  } catch(e) {}
+  if (!config && window.FIREBASE_CONFIG) config = window.FIREBASE_CONFIG;
+  if (!config) {
+    $("loginMsg").textContent = "Config nahi mili. Page refresh karen.";
+    return;
+  }
+  firebase.initializeApp(config);
+  auth = firebase.auth();
+  db = firebase.firestore();
+  auth.onAuthStateChanged(function(user){
+    if (!user) { showLogin(""); return; }
+    var email = (user.email || "").toLowerCase();
+    if (email !== ADMIN) {
+      showLogin("Ye panel sirf admin ke liye hai. Aap ki Gmail: " + email);
+      auth.signOut();
+      return;
+    }
+    $("loginCard").style.display = "none";
+    $("panel").style.display = "block";
+    $("who").textContent = "Admin: " + email;
+    listen();
+  });
+}
+function showLogin(msg){
+  $("loginCard").style.display = "block";
+  $("panel").style.display = "none";
+  if (msg) $("loginMsg").textContent = msg;
+  if (unsubUsers) unsubUsers();
+  if (unsubSessions) unsubSessions();
+}
+$("loginBtn").onclick = function(){
+  if (!auth) return;
+  var provider = new firebase.auth.GoogleAuthProvider();
+  provider.setCustomParameters({ prompt: "select_account" });
+  auth.signInWithPopup(provider).catch(function(e){
+    $("loginMsg").textContent = "Login nahi ho saka: " + e.message;
+  });
+};
+$("logoutBtn").onclick = function(){ auth.signOut(); };
+function listen(){
+  unsubSessions = db.collection("sessions").onSnapshot(function(snap){
+    sessions = {};
+    snap.forEach(function(d){ sessions[d.id] = d.data(); });
+    renderUsers(window._users || []);
+  }, function(e){ $("listMsg").textContent = "Sessions load nahi hue: " + e.message; });
+  unsubUsers = db.collection("allowedUsers").onSnapshot(function(snap){
+    var users = [];
+    snap.forEach(function(d){ var x = d.data(); x._id = d.id; users.push(x); });
+    users.sort(function(a,b){ return a._id.localeCompare(b._id); });
+    window._users = users;
+    renderUsers(users);
+  }, function(e){ $("listMsg").textContent = "Users load nahi hue: " + e.message; });
+}
+function fmtTime(ts){
+  try { return ts && ts.toDate ? ts.toDate().toLocaleString() : ""; } catch(e){ return ""; }
+}
+function renderUsers(users){
+  var tb = $("usersBody");
+  if (!users.length) { tb.innerHTML = '<tr><td colspan="4">Abhi koi user add nahi hai.</td></tr>'; return; }
+  tb.innerHTML = users.map(function(u){
+    var s = sessions[u._id];
+    var dev = s ? esc(s.device || "") + "<br><span class='muted'>" + esc(fmtTime(s.updatedAt)) + "</span>"
+                : "<span class='muted'>Login nahi</span>";
+    return "<tr><td>" + esc(u._id) + "</td><td>" + esc(u.name || "") + "</td><td>" + dev + "</td>" +
+      "<td><button class='small' data-reset='" + esc(u._id) + "'>Logout karwayen</button> " +
+      "<button class='small danger' data-del='" + esc(u._id) + "'>Delete</button></td></tr>";
+  }).join("");
+  tb.querySelectorAll("[data-del]").forEach(function(b){
+    b.onclick = async function(){
+      var email = b.getAttribute("data-del");
+      if (!confirm(email + " ko delete karen? Us ki app band ho jayegi.")) return;
+      try {
+        await db.collection("allowedUsers").doc(email).delete();
+        try { await db.collection("sessions").doc(email).delete(); } catch(e) {}
+        $("listMsg").textContent = email + " delete ho gaya.";
+      } catch(e){ $("listMsg").textContent = "Delete nahi hua: " + e.message; }
+    };
+  });
+  tb.querySelectorAll("[data-reset]").forEach(function(b){
+    b.onclick = async function(){
+      var email = b.getAttribute("data-reset");
+      if (!confirm(email + " ko maujooda mobile se logout karwayen?")) return;
+      try {
+        await db.collection("sessions").doc(email).delete();
+        $("listMsg").textContent = email + " logout karwa diya gaya.";
+      } catch(e){
+        $("listMsg").textContent = "Logout nahi hua: " + e.message +
+          " (Firestore rules me admin ko sessions delete ki ijazat deni hogi — firestore.rules file dekhen.)";
+      }
+    };
+  });
+}
+$("addBtn").onclick = async function(){
+  var email = $("newEmail").value.trim().toLowerCase();
+  var name = $("newName").value.trim();
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
+    $("addMsg").textContent = "Sahi Gmail likhen, maslan student@gmail.com";
+    return;
+  }
+  try {
+    await db.collection("allowedUsers").doc(email).set({
+      email: email, name: name,
+      addedAt: firebase.firestore.FieldValue.serverTimestamp()
+    }, { merge: true });
+    $("addMsg").textContent = email + " add ho gaya. Ab woh app me isi Gmail se login kar sakta hai.";
+    $("newEmail").value = ""; $("newName").value = "";
+  } catch(e){ $("addMsg").textContent = "Add nahi hua: " + e.message; }
+};
+init();
+</script>
+</body>
+</html>
