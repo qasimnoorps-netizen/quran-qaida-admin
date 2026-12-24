@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="ur"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quran Qaida Highlight — Login</title>
+<style>*{box-sizing:border-box}body{margin:0;font-family:system-ui,Arial,sans-serif;background:#07332e;color:#eafff8;display:flex;min-height:100vh;align-items:center;justify-content:center;padding:20px}
+.card{max-width:420px;width:100%;background:#0b463f;border:1px solid #17685c;border-radius:18px;padding:28px 22px;text-align:center}
+h1{font-size:25px;margin:0 0 8px}p{color:#bfe3da;line-height:1.6}
+button{background:#0e7c7b;color:#fff;border:0;border-radius:12px;padding:14px 22px;font-size:17px;cursor:pointer;width:100%}
+#msg{color:#ffd166;min-height:24px}</style></head>
+<body><div class="card">
+<h1>Quran Qaida Highlight</h1>
+<p>App me login karne ke liye apni Gmail chunen.<br>Sirf manzoor shuda users ye app chala sakte hain.</p>
+<p id="msg"></p>
+<button id="btn">Gmail se Login karen</button>
+<p style="font-size:14px;color:#9fc9bf">Rabta: 0311 1991882</p>
+</div>
+<script>window.FIREBASE_CONFIG = {"apiKey": "AIzaSyCiyQZib4Bxdi6Yu2r_MDYX1KmDCet41ps", "authDomain": "quran-qaida-highlight.firebaseapp.com", "projectId": "quran-qaida-highlight", "messagingSenderId": "690316271238"};</script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script>
+var params=new URLSearchParams(location.search);
+var state=params.get("state")||sessionStorage.getItem("qq_state")||"";
+if(state) sessionStorage.setItem("qq_state",state);
+firebase.initializeApp(window.FIREBASE_CONFIG);
+var auth=firebase.auth();
+var btn=document.getElementById("btn"), msg=document.getElementById("msg");
+function sendToApp(user){
+  msg.textContent="Login ho gaya, app khul rahi hai…";
+  user.getIdToken(true).then(function(token){
+    var url="quranqaida://auth?state="+encodeURIComponent(state)
+      +"&token="+encodeURIComponent(token)
+      +"&refresh="+encodeURIComponent(user.refreshToken||"")
+      +"&email="+encodeURIComponent(user.email||"");
+    location.href=url;
+    setTimeout(function(){
+      msg.textContent="Agar app nahi khuli to neeche wala button dabayen.";
+      btn.textContent="App me Wapas Jayen"; btn.disabled=false;
+      btn.onclick=function(){ location.href=url; };
+    },1500);
+  }).catch(function(e){ msg.textContent="Login check nahi ho saka. Dobara koshish karen."; btn.disabled=false; });
+}
+auth.getRedirectResult().then(function(r){
+  if(r && r.user) sendToApp(r.user);
+}).catch(function(e){ msg.textContent="Login nakaam ho gaya. Dobara koshish karen."; });
+btn.onclick=function(){
+  btn.disabled=true; msg.textContent="Google login khul raha hai…";
+  var provider=new firebase.auth.GoogleAuthProvider();
+  provider.setCustomParameters({prompt:"select_account"});
+  auth.signInWithPopup(provider).then(function(r){ sendToApp(r.user); })
+  .catch(function(e){
+    if(e && (e.code==="auth/popup-blocked"||e.code==="auth/popup-closed-by-user"||e.code==="auth/cancelled-popup-request")){
+      msg.textContent="Login page khul raha hai…";
+      auth.signInWithRedirect(provider).catch(function(){ msg.textContent="Login nahi khul saka. Dobara koshish karen."; btn.disabled=false; });
+    } else { msg.textContent="Login nakaam ho gaya. Dobara koshish karen."; btn.disabled=false; }
+  });
+};
+</script></body></html>
