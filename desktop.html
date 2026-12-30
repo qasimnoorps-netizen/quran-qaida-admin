@@ -1627,7 +1627,6 @@ sidebar.innerHTML =
  '<button type="button" class="qq-nav" data-nav="dashboard">🎓 Dashboard</button>' +
  '<button type="button" class="qq-nav" data-nav="poster">🎨 Poster</button>' +
  '<button type="button" class="qq-nav" data-nav="author">👤 Author</button>' +
- '<button type="button" class="qq-nav" data-nav="admin" id="qqSideAdmin" style="display:none">👑 Admin</button>' +
  '<button type="button" class="qq-nav" id="qqSideShare">⛶ Share / Fullscreen<span class="qq-k">F</span></button>' +
  '<div class="qq-spacer"></div>' +
  '<div id="qqSideUser"></div>' +
@@ -1657,7 +1656,19 @@ function updateSidebarUser(){
   if (verifiedEmail){ u.textContent="Login: "+verifiedEmail; b.textContent="🚪 Logout"; }
   else { u.textContent="Free Version chal raha hai"; b.textContent="✉️ Gmail se Login Karen"; }
   var ab=$("qqSideAdmin");
-  if(ab) ab.style.display = isAdminEmail(verifiedEmail) ? "" : "none";
+  if(!isAdminEmail(verifiedEmail)){
+    if(ab) ab.remove(); /* aam user/free: Admin button DOM me hi nahi */
+  } else if(!ab){
+    ab=document.createElement("button");
+    ab.type="button"; ab.className="qq-nav"; ab.id="qqSideAdmin";
+    ab.setAttribute("data-nav","admin");
+    ab.textContent="👑 Admin System";
+    ab.addEventListener("click",function(){
+      if(window.__qqGo) window.__qqGo("admin");
+    });
+    var sh=$("qqSideShare");
+    if(sh && sh.parentNode) sh.parentNode.insertBefore(ab,sh);
+  }
 }
 updateSidebarUser();
 
@@ -2786,6 +2797,18 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
     if (BOOKS[view] && BOOKS[view].free) return false; /* admin ki FREE kitab */
     return !hasAccess() && !!BOOKS[view];
   }
+  function syncAdminDrawer(){
+    var old = $("drawerAdminBtn");
+    if (!isAdmin()){ if (old) old.remove(); return; }
+    if (old) return;
+    var b = document.createElement("button");
+    b.className = "wide-btn gold"; b.style.margin = "0 0 10px";
+    b.id = "drawerAdminBtn";
+    b.textContent = "👑 Admin System — Users · Kitaben";
+    b.addEventListener("click", function(){ drawerGo("admin"); });
+    var a = $("drawerAuthor");
+    if (a && a.parentNode) a.parentNode.insertBefore(b, a);
+  }
   window.__authChanged = function(msg){
     loadMyBooks();
     loadBooksManifest();
@@ -2803,6 +2826,7 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
       lb.textContent = "Logout" + (em ? " (" + em + ")" : "");
     }
     state.view = "start"; /* v5.6: login/logout dono par Books/Dashboard/Poster */
+    syncAdminDrawer();
     render();
     if (msg) toast(msg);
   };
@@ -2921,7 +2945,7 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
                            : "Text likhen · PNG save / share","poster"]
     ];
     if (isAdmin())
-      opts.push(["👑","Admin","Users access · Kitaben manage karen","admin"]);
+      opts.unshift(["👑","Admin System","Users access · Kitaben manage · Token","admin"]);
     var rc = resumeCardEl();
     if (rc) sectionsEl.appendChild(rc);
     var grid = document.createElement("div"); grid.className = "start-grid";
@@ -7256,6 +7280,7 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
     return adminTokenFetch;
   }
   function unlinkToken(){
+    if (!isAdmin()) return;
     askConfirm("Token ka link khatam karen?",
       "Token admin account se hat jayega aur is device se bhi saaf ho jayega. " +
       "Us ke baad kitab upload karne ke liye token dobara dalna hoga. Kya aap waqai link khatam karna chahte hain?",
@@ -7504,6 +7529,7 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
     });
   }
   function adminEditBook(b){
+    if (!isAdmin()) return;
     askEdit("✏️ Kitab Edit — " + b.title, [
       { id:"title", label:"Kitab ka naam", type:"text", value:b.title, maxLength:60 },
       { id:"urdu", label:"Urdu naam", type:"text", value:b.urdu || "", maxLength:60 },
@@ -7535,6 +7561,7 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
     });
   }
   function adminDeleteBook(b){
+    if (!isAdmin()) return;
     askConfirm("“" + b.title + "” delete karen?",
       "Kya aap waqai ye kitab delete karna chahte hain? Ye GitHub se hat jayegi aur sab users ki Books list se gayab ho jayegi.",
       function(){
@@ -7610,6 +7637,7 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
   }
   function validEmail(s){ return /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(s); }
   function adminAddUser(email, name, note){
+    if (!isAdmin()) return;
     email = String(email || "").trim().toLowerCase();
     if (!validEmail(email)){ toast("Sahi Gmail likhen"); return; }
     if (adminUsers.some(function(u){ return u.email === email; })){
@@ -7635,6 +7663,7 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
     });
   }
   function adminEditUser(u){
+    if (!isAdmin()) return;
     var isAdm = ADMIN_EMAILS.indexOf(u.email) >= 0;
     askEdit("✏️ User Edit", [
       { id:"email", label:"Gmail", type:"text", value:u.email, maxLength:80,
@@ -7677,6 +7706,7 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
     });
   }
   function adminRemoveUser(u){
+    if (!isAdmin()) return;
     if (ADMIN_EMAILS.indexOf(u.email) >= 0){
       toast("Admin Gmail remove nahi ho sakti"); return;
     }
@@ -8076,7 +8106,12 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
     window.__authChanged = function(msg){
       if (prevAuth) prevAuth(msg);
       if (isAdmin()) fetchLinkedToken();
-      else { cacheGhToken(""); adminTokenLinked = null; adminTokenMask = ""; }
+      else {
+        cacheGhToken(""); adminTokenLinked = null; adminTokenMask = "";
+        adminUsers = []; adminUsersLoaded = false; adminUserSearch = "";
+        adminPendingUpload = null;
+        if (state.view === "admin"){ state.view = "start"; render(); }
+      }
     };
   })();
   loadCachedManifest();
@@ -8112,6 +8147,7 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
   loadMyBooks();
 
 
+  syncAdminDrawer();
   render();
 })();
 </script>
