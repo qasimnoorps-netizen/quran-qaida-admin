@@ -6867,7 +6867,7 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
   $("reportSheet").addEventListener("click", function(e){
     if (e.target === $("reportSheet")) closeReport();
   });
-  /* ================= Admin System (v5.7) =================
+  /* ================= Admin System (v5.8) =================
      Sirf admin Gmail (asal Google verification ke baad teacherEmail()
      me aati hai) ko Admin section nazar ata hai. Baqi users ko wohi
      purana wala nazar ata hai. Sirf Gmail type karne se admin kabhi
@@ -6875,8 +6875,11 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
      - Users: Firestore allowedUsers add / edit / remove
      - Global kitaben: admin upload -> files GitHub assets repo me
        (assets/admin-books/<id>/...) + assets/books-manifest.json
-     - GitHub token sirf admin ke apne device par save hota hai,
-       code/server me kabhi nahi jata. */
+     - GitHub token admin account se link hai: Firestore
+       adminSecrets/github me sirf admin (rules isAdmin) parh/likh
+       sakta hai. Naye device par verified admin login hote hi token
+       khud aa kar device par cache ho jata hai. Aam user/free mode
+       me token fetch hi nahi hota, code me embed kabhi nahi. */
   var ADMIN_EMAILS = ["txaqibshahzas@gmail.com", "qasimnoorps@gmail.com"];
   function isAdmin(){
     var em = teacherEmail();
@@ -6995,12 +6998,147 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
     for (var w = 0; w < workers; w++) dlWorker();
   }
 
-  /* ---------- GitHub API (token sirf is device par) ---------- */
+  /* ---------- GitHub API + token admin account se link ---------- */
   function ghToken(){
     try { return localStorage.getItem("qq_gh_token") || ""; } catch(e){ return ""; }
   }
-  function ghApi(method, path, bodyObj){
-    var token = ghToken();
+  function cacheGhToken(v){
+    try {
+      if (v) localStorage.setItem("qq_gh_token", v);
+      else localStorage.removeItem("qq_gh_token");
+    } catch(e){}
+  }
+  function maskToken(t){
+    t = String(t || "");
+    return t ? "••••" + t.slice(-4) : "";
+  }
+  /* null = abhi check nahi hua, true = link hai, false = link nahi */
+  var adminTokenLinked = null;
+  var adminTokenMask = "";
+  var adminTokenFetch = null;   /* chalti hui fetch (duplicate rokne ke liye) */
+  function tokenStateText(){
+    if (adminTokenLinked === true)
+      return "Token admin account se link hai ✓ (" + adminTokenMask +
+        ") — naye device par admin Gmail se login karte hi khud aa jayega, dobara dalna nahi padega.";
+    if (adminTokenLinked === false && ghToken())
+      return "Token is device par hai (" + maskToken(ghToken()) +
+        "), admin account se link ho raha hai…";
+    if (adminTokenLinked === false)
+      return "Token abhi link nahi hai — pehli dafa token dalen, phir woh admin account se link ho jayega aur har device par admin login se khud aa jayega.";
+    return ghToken()
+      ? "Token is device par hai (" + maskToken(ghToken()) + ") — admin account se check ho raha hai…"
+      : "Token admin account se check ho raha hai…";
+  }
+  function refreshTokenUi(){
+    var st = $("adminTokenState");
+    if (st) st.textContent = tokenStateText();
+    var inp = $("adminGhToken");
+    if (inp) inp.placeholder = adminTokenLinked === true
+      ? "Token link hai ✓ — badalna ho to naya token likhen"
+      : "Apna GitHub token yahan dalen";
+    var un = $("adminTokenUnlinkBtn");
+    if (un) un.style.display = (adminTokenLinked === true || ghToken()) ? "" : "none";
+  }
+  /* Firestore adminSecrets/github me token save (sirf admin, rules isAdmin) */
+  function saveLinkedToken(v){
+    return fsFetch("PATCH", ["adminSecrets", "github"],
+      "?updateMask.fieldPaths=token&updateMask.fieldPaths=updatedAt" +
+      "&updateMask.fieldPaths=updatedBy", {
+        fields:{
+          token:{ stringValue:v },
+          updatedAt:{ timestampValue:nowIso() },
+          updatedBy:{ stringValue:teacherEmail() }
+        }
+      }).then(function(r){
+        if (r.code < 200 || r.code >= 300){
+          var e = new Error(r.code === 401 || r.code === 403
+            ? "Token link nahi hua — Firestore rules me adminSecrets ki ijazat update honi chahiye."
+            : "Token link nahi hua (code " + r.code + ") — internet check karke dobara koshish karen.");
+          e.fsCode = r.code; throw e;
+        }
+        cacheGhToken(v);
+        adminTokenLinked = true;
+        adminTokenMask = maskToken(v);
+        refreshTokenUi();
+        return true;
+      });
+  }
+  /* Verified admin login par token khud le ao. Non-admin/free me
+     ye kabhi call nahi hota (isAdmin check yahan bhi hai). */
+  function fetchLinkedToken(){
+    if (!isAdmin()) return Promise.resolve(false);
+    if (adminTokenFetch) return adminTokenFetch;
+    adminTokenFetch = fsFetch("GET", ["adminSecrets", "github"], "")
+      .then(function(r){
+        if (r.code === 200){
+          var t = fvStr((r.json.fields || {}).token);
+          if (t){
+            cacheGhToken(t);
+            adminTokenLinked = true;
+            adminTokenMask = maskToken(t);
+            refreshTokenUi();
+            return true;
+          }
+          adminTokenLinked = false; refreshTokenUi(); return false;
+        }
+        if (r.code === 404){
+          /* Link abhi nahi. Is device par purana (v5.7 wala) token hai
+             to usi ko khud link kar do, admin ko dobara na dalna pade. */
+          var local = ghToken();
+          if (local){
+            return saveLinkedToken(local).then(function(){ return true; })
+              .catch(function(){ adminTokenLinked = false; refreshTokenUi(); return false; });
+          }
+          adminTokenLinked = false; refreshTokenUi(); return false;
+        }
+        /* 401/403 waghera: device cache wala token chalta rahe */
+        refreshTokenUi();
+        return !!ghToken();
+      })
+      .catch(function(){
+        /* internet nahi: device cache wala token chale, cache bhi na
+           ho to Admin screen par saaf pegham dikhta hai */
+        refreshTokenUi();
+        return !!ghToken();
+      })
+      .then(function(v){ adminTokenFetch = null; return v; });
+    return adminTokenFetch;
+  }
+  function unlinkToken(){
+    askConfirm("Token ka link khatam karen?",
+      "Token admin account se hat jayega aur is device se bhi saaf ho jayega. " +
+      "Us ke baad kitab upload karne ke liye token dobara dalna hoga. Kya aap waqai link khatam karna chahte hain?",
+      function(){
+        adminStatus("Token ka link khatam ho raha hai…");
+        fsFetch("DELETE", ["adminSecrets", "github"], "").then(function(r){
+          if (r.code < 200 || r.code >= 300){
+            adminStatus(r.code === 401 || r.code === 403
+              ? "Link khatam nahi hua — Firestore rules me adminSecrets ki ijazat update honi chahiye."
+              : "Link khatam nahi hua (code " + r.code + ") — internet check karke dobara koshish karen.");
+            return;
+          }
+          cacheGhToken("");
+          adminTokenLinked = false;
+          adminTokenMask = "";
+          refreshTokenUi();
+          adminStatus("Token ka link khatam ho gaya ✓ Dobara chahiye ho to naya token dalen.");
+          toast("Token link khatam ho gaya");
+        }).catch(function(){
+          adminStatus("Internet nahi mila — link khatam nahi hua, internet on karke dobara koshish karen.");
+        });
+      });
+  }
+  /* Kitab wala kaam token mangta hai: pehle link wala token le ao,
+     phir bhi na mile to saaf pegham (internet/admin login/token). */
+  function ensureGhToken(){
+    if (ghToken()) return Promise.resolve(true);
+    return fetchLinkedToken().then(function(){ return !!ghToken(); });
+  }
+  function noTokenMsg(kaam){
+    return kaam + " ke liye GitHub token chahiye — admin Gmail se internet par login karen, " +
+      "link wala token khud aa jayega. Token link na ho to upar token dalen.";
+  }
+  function ghApiWith(token, method, path, bodyObj){
     if (!token){
       var err = new Error("no-token"); err.noToken = true;
       return Promise.reject(err);
@@ -7023,8 +7161,11 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
         });
       });
   }
+  function ghApi(method, path, bodyObj){
+    return ghApiWith(ghToken(), method, path, bodyObj);
+  }
   function ghErrorText(r){
-    if (r.code === 401) return "GitHub token ghalat ya expire ho gaya hai — naya token dalen.";
+    if (r.code === 401) return "GitHub token ghalat ya expire ho gaya hai — Admin screen me naya token dalen, woh admin account se link ho jayega. Kitab ka data zaya nahi hua.";
     if (r.code === 403) return "GitHub ne ijazat nahi di — token ko is repo (quran-qaida-highlight-assets) ki Contents Read/Write permission den.";
     if (r.code === 404) return "GitHub repo nahi mila — token ko is repo ki permission hai ya nahi, check karen.";
     if (r.code === 422) return "GitHub ne file qabool nahi ki (code 422) — dobara koshish karen.";
@@ -7150,8 +7291,14 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
     up.urdu = urduEl ? urduEl.value.trim() : "";
     up.free = freeEl ? freeEl.value === "free" : false;
     if (!ghToken()){
-      adminStatus("Pehle upar GitHub token dalen, phir “Upload Dobara Try Karen” dabayen — kitab ke safhay tayyar hain, zaya nahi honge.");
-      toast("GitHub token dalen");
+      adminStatus("Link wala token admin account se aa raha hai…");
+      ensureGhToken().then(function(ok){
+        if (ok){ startAdminUpload(); return; }
+        adminStatus(noTokenMsg("Kitab upload") +
+          " Kitab ke safhay tayyar hain, zaya nahi honge — token aa jaye to “Upload Dobara Try Karen” dabayen.");
+        toast("GitHub token chahiye");
+        var rb = $("adminRetryBtn"); if (rb) rb.style.display = "";
+      });
       return;
     }
     var id = up.id || slugifyTitle(up.title);
@@ -7215,7 +7362,7 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
     ], function(v){
       var title = String(v.title || "").trim();
       if (!title){ toast("Kitab ka naam likhen"); return; }
-      if (!ghToken()){ toast("Pehle GitHub token dalen"); adminStatus("Kitab edit karne ke liye GitHub token chahiye — upar token dalen."); return; }
+      if (!ghToken()){ toast("GitHub token chahiye"); adminStatus(noTokenMsg("Kitab edit")); fetchLinkedToken(); return; }
       adminStatus("Kitab update ho rahi hai…");
       ghGetManifest().then(function(m){
         var books = m.books.map(function(x){
@@ -7240,7 +7387,7 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
     askConfirm("“" + b.title + "” delete karen?",
       "Kya aap waqai ye kitab delete karna chahte hain? Ye GitHub se hat jayegi aur sab users ki Books list se gayab ho jayegi.",
       function(){
-        if (!ghToken()){ toast("Pehle GitHub token dalen"); adminStatus("Kitab delete karne ke liye GitHub token chahiye — upar token dalen."); return; }
+        if (!ghToken()){ toast("GitHub token chahiye"); adminStatus(noTokenMsg("Kitab delete")); fetchLinkedToken(); return; }
         adminStatus("Kitab delete ho rahi hai…");
         ghGetManifest().then(function(m){
           var books = m.books.filter(function(x){ return x.id !== b.id; });
@@ -7528,44 +7675,65 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
       "App ki asal kitaben (Noorani Qaida waghera) fixed hain, woh yahan se edit/delete nahi hotin.";
     bw.appendChild(bnote);
 
-    /* token */
-    var tokWrap = adminField("GitHub Token (sirf pehli dafa)", "adminGhToken",
-      "password", ghToken() ? "Token save hai ✓ — badalna ho to naya likhen" : "Apna GitHub token yahan dalen");
+    /* token: admin account se link */
+    var tokState = document.createElement("div");
+    tokState.id = "adminTokenState"; tokState.className = "hint";
+    tokState.style.cssText = "font-weight:700;margin-top:10px";
+    tokState.textContent = tokenStateText();
+    bw.appendChild(tokState);
+    var tokWrap = adminField("GitHub Token", "adminGhToken",
+      "password", adminTokenLinked === true
+        ? "Token link hai ✓ — badalna ho to naya token likhen"
+        : "Apna GitHub token yahan dalen");
     bw.appendChild(tokWrap);
     var tokNote = document.createElement("div"); tokNote.className = "hint";
-    tokNote.textContent = "Token banane ka tareeqa: GitHub kholen → Settings → Developer settings → " +
+    tokNote.textContent = "Token sirf pehli dafa dalna hai — woh admin account se link ho jayega, " +
+      "phir jis device par bhi admin Gmail se login karenge token khud aa jayega. " +
+      "Token banane ka tareeqa: GitHub kholen → Settings → Developer settings → " +
       "Personal access tokens → Fine-grained token → sirf quran-qaida-highlight-assets repo chunen, " +
-      "Contents: Read and write permission den. Token sirf is device par save hota hai, app ke code ya server me nahi jata.";
+      "Contents: Read and write permission den. Token sirf admin ke liye secure record me save hota hai, " +
+      "aam users ko bilkul nahi milta — is liye admin Gmail ka password mazboot rakhen.";
     bw.appendChild(tokNote);
     var tokRow = document.createElement("div");
     tokRow.style.cssText = "display:flex;gap:8px;margin-top:8px;flex-wrap:wrap";
     var tokSave = document.createElement("button");
     tokSave.type = "button"; tokSave.className = "dash-btn ghost"; tokSave.id = "adminTokenSaveBtn";
-    tokSave.textContent = "Token Save Karo";
+    tokSave.textContent = "Token Link Karo / Badlo";
     tokSave.addEventListener("click", function(){
       var v = $("adminGhToken").value.trim();
       if (!v){ toast("Token likhen"); return; }
-      try { localStorage.setItem("qq_gh_token", v); } catch(e){}
-      $("adminGhToken").value = "";
       adminStatus("Token check ho raha hai…");
-      ghApi("GET", "").then(function(r){
-        if (r.code === 200)
-          adminStatus("Token theek hai ✓ Ab kitab upload kar sakte hain.");
-        else
-          adminStatus(ghErrorText(r));
-      }).catch(function(){
-        adminStatus("Internet nahi mila — token save ho gaya hai, upload par check ho jayega.");
+      ghApiWith(v, "GET", "").then(function(r){
+        if (r.code === 200){
+          return saveLinkedToken(v).then(function(){
+            $("adminGhToken").value = "";
+            adminStatus("Token theek hai aur admin account se link ho gaya ✓ (" +
+              maskToken(v) + ") Ab har device par admin login se khud aa jayega.");
+            toast("Token link ho gaya ✓");
+          });
+        }
+        adminStatus(ghErrorText(r) + " Token save nahi hua.");
+        return null;
+      }).catch(function(e){
+        if (e && e.fsCode){ adminStatus(e.message); return; }
+        /* GitHub check par internet nahi: link karne ki koshish karo,
+           woh bhi na ho to saaf pegham */
+        saveLinkedToken(v).then(function(){
+          $("adminGhToken").value = "";
+          adminStatus("Internet par GitHub check nahi ho saka, lekin token admin account se link ho gaya hai — upload par check ho jayega.");
+        }).catch(function(e2){
+          adminStatus((e2 && e2.message) ||
+            "Internet nahi mila — token link nahi hua, internet on karke dobara koshish karen.");
+        });
       });
     });
-    var tokDel = document.createElement("button");
-    tokDel.type = "button"; tokDel.className = "dash-btn ghost";
-    tokDel.textContent = "Token Hatao";
-    tokDel.addEventListener("click", function(){
-      try { localStorage.removeItem("qq_gh_token"); } catch(e){}
-      toast("Token hata diya gaya");
-      renderAdmin();
-    });
-    tokRow.appendChild(tokSave); tokRow.appendChild(tokDel);
+    var tokUnlink = document.createElement("button");
+    tokUnlink.type = "button"; tokUnlink.className = "dash-btn ghost";
+    tokUnlink.id = "adminTokenUnlinkBtn";
+    tokUnlink.textContent = "Token Link Khatam Karo";
+    tokUnlink.style.display = (adminTokenLinked === true || ghToken()) ? "" : "none";
+    tokUnlink.addEventListener("click", function(){ unlinkToken(); });
+    tokRow.appendChild(tokSave); tokRow.appendChild(tokUnlink);
     bw.appendChild(tokRow);
 
     bw.appendChild(adminField("Kitab ka naam", "adminBookTitle", "text", "Maslan: Meri Nayi Qaida"));
@@ -7585,9 +7753,13 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
     upB.textContent = "⬆ Kitab Upload Karen (PDF / Tasaveer)";
     upB.addEventListener("click", function(){
       if (!ghToken()){
-        toast("Pehle GitHub token dalen");
-        adminStatus("Kitab GitHub par bhejne ke liye pehli dafa token dalna hoga — upar token wala box dekhen.");
-        var t = $("adminGhToken"); if (t) t.focus();
+        adminStatus("Link wala token admin account se aa raha hai…");
+        ensureGhToken().then(function(ok){
+          if (ok){ upB.click(); return; }
+          toast("GitHub token chahiye");
+          adminStatus(noTokenMsg("Kitab upload"));
+          var t = $("adminGhToken"); if (t) t.focus();
+        });
         return;
       }
       if (!(window.AndroidAuth && window.AndroidAuth.pickAdminBook)){
@@ -7666,11 +7838,26 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
 
     renderAdminUsersList();
     loadAdminUsers();
+    fetchLinkedToken();
     loadBooksManifest();
     requestAnimationFrame(sizeInk);
   }
+  /* Login/logout par: admin ho to link wala token khud le ao;
+     admin na ho to device cache saaf (shared device par token na
+     reh jaye) aur token fetch bilkul na karo. */
+  (function(){
+    var prevAuth = window.__authChanged;
+    window.__authChanged = function(msg){
+      if (prevAuth) prevAuth(msg);
+      if (isAdmin()) fetchLinkedToken();
+      else { cacheGhToken(""); adminTokenLinked = null; adminTokenMask = ""; }
+    };
+  })();
   loadCachedManifest();
-  setTimeout(loadBooksManifest, 1200);
+  setTimeout(function(){
+    loadBooksManifest();
+    if (isAdmin()) fetchLinkedToken();
+  }, 1200);
   window.addEventListener("online", function(){ loadBooksManifest(); });
 
 
