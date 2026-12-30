@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<html lang="ur">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Video Call — Quran Qaida Highlight</title>
+<meta name="description" content="Teacher ke sath video call join karen. App ya login zaroori nahi, sirf link kholen.">
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:#07332e;color:#143128;min-height:100dvh}
+  .wrap{max-width:560px;margin:0 auto;padding:18px 14px 30px}
+  .card{background:#fff;border-radius:22px;padding:22px 18px;box-shadow:0 10px 34px rgba(0,0,0,.28);margin-top:4dvh}
+  .ic{font-size:40px;text-align:center}
+  h1{font-size:23px;text-align:center;margin:8px 0 4px}
+  .sub{text-align:center;color:#60756a;font-weight:700;margin:0 0 16px;line-height:1.55}
+  label{display:block;font-weight:900;font-size:15px;margin:12px 0 6px}
+  input{width:100%;border:2px solid #d8e2d8;border-radius:14px;font:inherit;font-weight:700;font-size:17px;padding:13px;min-height:54px}
+  button{font:inherit;font-weight:900;border:0;border-radius:14px;cursor:pointer;min-height:52px;padding:12px 16px;font-size:16px}
+  .join{width:100%;margin-top:16px;background:#0b6b4f;color:#fff;font-size:18px}
+  .join:disabled{opacity:.55}
+  #msg{margin-top:14px;font-weight:800;line-height:1.55;text-align:center;color:#40564c}
+  #msg.err{color:#b42318}
+  .note{margin-top:14px;color:#60756a;font-weight:700;font-size:13.5px;line-height:1.6;text-align:center}
+  #call{display:none;position:fixed;inset:0;background:#06231e;flex-direction:column;z-index:10}
+  #stage{position:relative;flex:1;min-height:0;background:#000}
+  #remote{width:100%;height:100%;object-fit:contain;background:#000}
+  #local{position:absolute;right:12px;bottom:12px;width:26%;max-width:200px;aspect-ratio:3/4;object-fit:cover;border-radius:14px;border:2px solid #fff;background:#123}
+  #status{position:absolute;top:12px;left:12px;right:12px;color:#fff;font-weight:900;font-size:16px;text-shadow:0 2px 8px #000;line-height:1.45}
+  #bar{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;padding:12px;background:#07332e}
+  #bar button{background:#fff;color:#0b463f;border:2px solid #0b6b4f}
+  #end{background:#c92a2a!important;color:#fff!important;border-color:#c92a2a!important}
+</style>
+</head>
+<body>
+<div class="wrap" id="joinWrap">
+  <div class="card">
+    <div class="ic">📹</div>
+    <h1>Video Call Join Karen</h1>
+    <p class="sub" id="who">Teacher ki video call</p>
+    <label for="name">Apna naam likhen</label>
+    <input id="name" type="text" autocomplete="name" placeholder="Maslan: Ahmed">
+    <button class="join" id="joinBtn" type="button">📹 Call Join Karen</button>
+    <div id="msg" aria-live="polite"></div>
+    <div class="note">App ya login zaroori nahi. Join dabane par browser camera aur mic ki ijazat mangega — <b>Allow</b> karen. Teacher call me hoga to aap seedha call par aa jayenge, warna intezar ka pegham ayega.</div>
+  </div>
+</div>
+
+<div id="call">
+  <div id="stage">
+    <video id="remote" autoplay playsinline></video>
+    <video id="local" autoplay playsinline muted></video>
+    <div id="status"></div>
+  </div>
+  <div id="bar">
+    <button type="button" id="mute">🎙 Mic Band</button>
+    <button type="button" id="cam">📷 Camera Band</button>
+    <button type="button" id="end">📞 Call Khatam</button>
+  </div>
+</div>
+
+<script>
+(function(){
+"use strict";
+var PROJECT = "quran-qaida-highlight";
+var BASE = "https://firestore.googleapis.com/v1/projects/" + PROJECT +
+           "/databases/(default)/documents";
+var code = new URLSearchParams(location.search).get("r") || "";
+var $ = function(id){ return document.getElementById(id); };
+var msg = $("msg");
+function say(t, err){ msg.textContent = t || ""; msg.className = err ? "err" : ""; }
+function status(t){ $("status").textContent = t; }
+function fv(f){ return f && typeof f.stringValue === "string" ? f.stringValue : ""; }
+function fvB(f){ return !!(f && f.booleanValue === true); }
+function fvI(f){ return f && f.integerValue !== undefined ? parseInt(f.integerValue,10)||0 : 0; }
+function nowIso(){ return new Date().toISOString(); }
+function fs(method, path, body){
+  var opt = { method:method, headers:{} };
+  if (body !== undefined){
+    opt.headers["Content-Type"] = "application/json";
+    opt.body = JSON.stringify(body);
+  }
+  return fetch(BASE + path, opt).then(function(r){
+    return r.text().then(function(txt){
+      var j = {}; try { j = txt ? JSON.parse(txt) : {}; } catch(e){}
+      return { code:r.status, json:j };
+    });
+  });
+}
+function roomPath(){ return "/callRooms/" + encodeURIComponent(code); }
+function patch(fields){
+  var mask = Object.keys(fields).map(function(k){
+    return "updateMask.fieldPaths=" + encodeURIComponent(k);
+  }).join("&");
+  return fs("PATCH", roomPath() + "?" + mask, { fields:fields });
+}
+var room = null;
+function loadRoom(){
+  if (!code || code.length < 20){
+    say("Ye link theek nahi hai. Teacher se sahi calling link mangen.", true);
+    $("joinBtn").disabled = true;
+    return Promise.resolve(null);
+  }
+  return fs("GET", roomPath()).then(function(r){
+    if (r.code === 404){
+      say("Ye calling link band ya ghalat hai. Teacher se naya link mangen.", true);
+      $("joinBtn").disabled = true;
+      return null;
+    }
+    if (r.code !== 200){
+      say("Link check nahi hua (code " + r.code + "). Internet check karke page dobara kholen.", true);
+      return null;
+    }
+    room = r.json.fields || {};
+    if (!fvB(room.active)){
+      say("Ye calling link band kar diya gaya hai. Teacher se naya link mangen.", true);
+      $("joinBtn").disabled = true;
+      return null;
+    }
+    var tn = fv(room.teacherName), sn = fv(room.studentName);
+    $("who").textContent = (sn ? sn + " ke liye " : "") + "teacher ki video call" +
+      (tn ? " — " + tn : "");
+    if (sn && !$("name").value) $("name").value = sn;
+    return room;
+  }).catch(function(){
+    say("Internet nahi mila. Internet on karke page dobara kholen.", true);
+    return null;
+  });
+}
+loadRoom();
+
+var pc = null, local = null, pollTimer = null, heartTimer = null;
+var mySession = sessionStorage.getItem("qq_call_student") || "";
+if (!mySession){
+  mySession = Date.now() + "-" + Math.floor(Math.random()*1e9);
+  try { sessionStorage.setItem("qq_call_student", mySession); } catch(e){}
+}
+var seenCands = {}, pendingCands = [], answeredSeq = 0, joined = false, ended = false;
+var remoteStreams = {};
+
+$("joinBtn").addEventListener("click", function(){
+  var name = $("name").value.trim();
+  if (!name){ say("Pehle apna naam likhen.", true); $("name").focus(); return; }
+  $("joinBtn").disabled = true;
+  say("Call join ho rahi hai… camera/mic ki ijazat den.");
+  loadRoom().then(function(r){
+    if (!r){ $("joinBtn").disabled = false; return null; }
+    /* ek link par ek waqt me ek hi student */
+    var seen = room.studentSeenAt && room.studentSeenAt.timestampValue;
+    var fresh = seen && (Date.now() - new Date(seen).getTime() < 20000);
+    if (fvB(room.studentPresent) && fresh && fv(room.studentSession) !== mySession){
+      say("Is link par pehle se koi student call me hai. Thodi dair baad dobara koshish karen ya teacher ko bataen.", true);
+      $("joinBtn").disabled = false;
+      return null;
+    }
+    if (!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia)){
+      say("Is browser me video call nahi chalti. Chrome browser me link kholen.", true);
+      $("joinBtn").disabled = false;
+      return null;
+    }
+    return navigator.mediaDevices.getUserMedia({ video:true, audio:true })
+      .then(function(stream){
+        local = stream;
+        joined = true;
+        $("joinWrap").style.display = "none";
+        $("call").style.display = "flex";
+        $("local").srcObject = local;
+        status("Teacher ka intezar karen…");
+        return patch({
+          studentPresent:{ booleanValue:true },
+          studentSession:{ stringValue:mySession },
+          studentDisplayName:{ stringValue:name },
+          studentSeenAt:{ timestampValue:nowIso() },
+          updatedAt:{ timestampValue:nowIso() }
+        });
+      })
+      .then(function(){
+        setupPeer();
+        pollTimer = setInterval(poll, 1800);
+        heartTimer = setInterval(function(){
+          if (ended) return;
+          patch({ studentPresent:{ booleanValue:true },
+                  studentSeenAt:{ timestampValue:nowIso() } }).catch(function(){});
+        }, 4000);
+        poll();
+      });
+  }).catch(function(e){
+    say("Camera/mic ki ijazat nahi mili. Browser ki ijazat Allow karke dobara Join dabayen.", true);
+    $("joinBtn").disabled = false;
+  });
+});
+
+function setupPeer(){
+  pc = window.__pc = new RTCPeerConnection({ iceServers:[
+    { urls:"stun:stun.l.google.com:19302" },
+    { urls:"stun:stun1.l.google.com:19302" } ] });
+  local.getTracks().forEach(function(t){ pc.addTrack(t, local); });
+  pc.onicecandidate = function(e){
+    if (!e.candidate || !room) return;
+    fs("POST", roomPath() + "/scands", { fields:{
+      cand:{ stringValue:JSON.stringify(e.candidate) },
+      session:{ stringValue:fv(room.session) },
+      createdAt:{ timestampValue:nowIso() } } }).catch(function(){});
+  };
+  pc.ontrack = function(e){
+    if (e.streams && e.streams[0]){
+      remoteStreams[e.streams[0].id] = e.streams[0];
+      pickRemote();
+    }
+  };
+  pc.onconnectionstatechange = function(){
+    if (ended) return;
+    if (pc.connectionState === "connected")
+      status("Teacher call par hai ✓ Sabaq shuru karen.");
+    else if (pc.connectionState === "disconnected" || pc.connectionState === "failed")
+      status("Connection kamzor hai… dobara jodne ki koshish ho rahi hai. Kuch networks par call connect nahi hoti, doosra internet try karen.");
+  };
+}
+function pickRemote(){
+  /* screen share ho to woh bari screen par, warna teacher ki video */
+  var screenId = room ? fv(room.screenStreamId) : "";
+  var chosen = null;
+  if (screenId && remoteStreams[screenId]) chosen = remoteStreams[screenId];
+  else {
+    for (var id in remoteStreams){
+      if (id !== screenId){ chosen = remoteStreams[id]; break; }
+    }
+    if (!chosen) for (var id2 in remoteStreams){ chosen = remoteStreams[id2]; break; }
+  }
+  if (chosen && $("remote").srcObject !== chosen) $("remote").srcObject = chosen;
+}
+function poll(){
+  if (ended) return;
+  fs("GET", roomPath()).then(function(r){
+    if (ended) return null;
+    if (r.code === 404){ finish("Ye calling link band kar diya gaya hai."); return null; }
+    if (r.code !== 200) return null;
+    room = r.json.fields || {};
+    if (!fvB(room.active)){ finish("Ye calling link band kar diya gaya hai."); return null; }
+    var st = fv(room.status);
+    if (st === "ended" || st === "revoked"){
+      finish("Teacher ne call khatam kar di. Shukriya!");
+      return null;
+    }
+    var teacherSeen = room.teacherSeenAt && room.teacherSeenAt.timestampValue;
+    var teacherFresh = fvB(room.teacherPresent) && teacherSeen &&
+      (Date.now() - new Date(teacherSeen).getTime() < 30000);
+    var offer = fv(room.offerSdp), seq = fvI(room.offerSeq);
+    if (!teacherFresh || !offer){
+      if (pc.connectionState !== "connected")
+        status("Teacher ka intezar karen… teacher call shuru karega to aap khud jud jayenge.");
+      return null;
+    }
+    pickRemote();
+    if (seq > answeredSeq && pc.signalingState !== "have-remote-offer"){
+      answeredSeq = seq;
+      return pc.setRemoteDescription({ type:"offer", sdp:offer })
+        .then(function(){
+          var q = pendingCands; pendingCands = [];
+          q.forEach(function(c){ pc.addIceCandidate(c).catch(function(){}); });
+        })
+        .then(function(){ return pc.createAnswer(); })
+        .then(function(ans){
+          return pc.setLocalDescription(ans).then(function(){ return ans; });
+        })
+        .then(function(ans){
+          return patch({
+            answerSdp:{ stringValue:ans.sdp },
+            answerSeq:{ integerValue:String(seq) },
+            status:{ stringValue:"in-call" },
+            updatedAt:{ timestampValue:nowIso() } });
+        })
+        .then(function(){ return fetchTeacherCands(); });
+    }
+    return fetchTeacherCands();
+  }).catch(function(){});
+}
+function fetchTeacherCands(){
+  return fs("GET", roomPath() + "/tcands?pageSize=100").then(function(r){
+    if (r.code !== 200) return;
+    ((r.json && r.json.documents) || []).forEach(function(d){
+      var id = String(d.name || "").split("/").pop();
+      if (seenCands[id]) return;
+      seenCands[id] = true;
+      var f = d.fields || {};
+      if (fv(f.session) !== fv(room.session)) return;
+      try {
+        var cand = JSON.parse(fv(f.cand));
+        if (pc.remoteDescription) pc.addIceCandidate(cand).catch(function(){});
+        else pendingCands.push(cand);
+      } catch(e){}
+    });
+  }).catch(function(){});
+}
+function finish(text){
+  if (ended) return;
+  ended = true;
+  clearInterval(pollTimer); clearInterval(heartTimer);
+  if (pc){ try { pc.close(); } catch(e){} }
+  if (local) local.getTracks().forEach(function(t){ t.stop(); });
+  $("call").style.display = "none";
+  $("joinWrap").style.display = "";
+  $("joinBtn").disabled = false;
+  $("joinBtn").textContent = "📹 Dobara Join Karen";
+  say(text || "Call khatam ho gayi.");
+  joined = false; answeredSeq = 0; seenCands = {}; pendingCands = []; remoteStreams = {};
+}
+$("end").addEventListener("click", function(){
+  patch({ status:{ stringValue:"ended-by-student" },
+          studentPresent:{ booleanValue:false },
+          updatedAt:{ timestampValue:nowIso() } }).catch(function(){});
+  finish("Aap ne call khatam kar di. Dobara join karna ho to button dabayen.");
+});
+$("mute").addEventListener("click", function(){
+  if (!local) return;
+  var t = local.getAudioTracks()[0];
+  if (t){ t.enabled = !t.enabled; this.textContent = t.enabled ? "🎙 Mic Band" : "🎙 Mic On"; }
+});
+$("cam").addEventListener("click", function(){
+  if (!local) return;
+  var t = local.getVideoTracks()[0];
+  if (t){ t.enabled = !t.enabled; this.textContent = t.enabled ? "📷 Camera Band" : "📷 Camera On"; }
+});
+window.addEventListener("pagehide", function(){
+  if (joined && !ended){
+    try {
+      fetch(BASE + roomPath() +
+        "?updateMask.fieldPaths=status&updateMask.fieldPaths=studentPresent",
+        { method:"PATCH", keepalive:true,
+          headers:{ "Content-Type":"application/json" },
+          body:JSON.stringify({ fields:{
+            status:{ stringValue:"ended-by-student" },
+            studentPresent:{ booleanValue:false } } }) });
+    } catch(e){}
+  }
+});
+})();
+</script>
+</body>
+</html>

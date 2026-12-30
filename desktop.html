@@ -6207,6 +6207,8 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
           name:fvStr(f.name) || "Bina naam",
           book:fvStr(f.book) || "pages",
           page:fvInt(f.page),
+          callCode:fvStr(f.callCode),
+          callActive:fvBool(f.callActive),
           updatedAt:fvTs(f.updatedAt)
         };
       });
@@ -6836,7 +6838,12 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
       ed.textContent = "✏️ Edit";
       ed.setAttribute("aria-label", st.name + " edit karen");
       ed.addEventListener("click", function(e){ e.stopPropagation(); editStudent(st); });
-      acts.appendChild(start); acts.appendChild(rep);
+      var callB = document.createElement("button");
+      callB.type = "button"; callB.className = "dash-btn small gold";
+      callB.textContent = "📹 Video Call";
+      callB.setAttribute("aria-label", st.name + " video call");
+      callB.addEventListener("click", function(e){ e.stopPropagation(); openCallSheet(st); });
+      acts.appendChild(start); acts.appendChild(callB); acts.appendChild(rep);
       acts.appendChild(ed); acts.appendChild(del);
       card.appendChild(acts);
 
@@ -7073,6 +7080,509 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
   $("reportSheet").addEventListener("click", function(e){
     if (e.target === $("reportSheet")) closeReport();
   });
+  /* ================= Video Call + Screen Share (v5.12) =================
+     Har student ka alag secret calling link. Student browser me link
+     khol kar baghair app/login call join karta hai (call.html).
+     WebRTC + Firestore signaling (callRooms/{code} + tcands/scands).
+     Teacher "Call Shuru Karen" dabaye to student ki aakhri parhai
+     (last read kitab + safha) khud khul jati hai aur screen share ka
+     ijazat wala box bhi khud aa jata hai (browser ki hadd: screen
+     teacher ko ek dafa chunni padti hai, baghair click share nahi
+     ho sakta). Share cancel ho to call video ke sath chalti rehti hai.
+     Mobile WebView me screen share nahi hota — wahan video call +
+     last read auto open hota hai, pegham aata hai ke screen share
+     ke liye desktop istemal karen. */
+  var CALL_BASE = "https://qasimnoorps-netizen.github.io/quran-qaida-admin/call.html";
+  var callState = null; /* {st, code, pc, local, screen, ...} */
+  function fvBool(f){ return !!(f && f.booleanValue === true); }
+  function callCodeNew(){
+    var a = new Uint8Array(24);
+    if (window.crypto && crypto.getRandomValues) crypto.getRandomValues(a);
+    else for (var i = 0; i < a.length; i++) a[i] = Math.floor(Math.random() * 256);
+    var s = "";
+    for (var j = 0; j < a.length; j++) s += ("0" + a[j].toString(16)).slice(-2);
+    return s; /* 48 hex chars — andaza lagana mumkin nahi */
+  }
+  function callLinkOf(code){ return CALL_BASE + "?r=" + code; }
+  function fsPatch(segments, fields){
+    var mask = Object.keys(fields).map(function(k){
+      return "updateMask.fieldPaths=" + encodeURIComponent(k);
+    }).join("&");
+    return fsFetch("PATCH", segments, "?" + mask, { fields:fields });
+  }
+  function roomFields(st, code, active){
+    return {
+      teacherEmail:{ stringValue:teacherEmail() },
+      teacherName:{ stringValue:(teacherEmail().split("@")[0] || "Teacher") },
+      studentId:{ stringValue:st.id },
+      studentName:{ stringValue:st.name },
+      active:{ booleanValue:!!active },
+      status:{ stringValue:active ? "idle" : "revoked" },
+      updatedAt:{ timestampValue:nowIso() }
+    };
+  }
+  function ensureRoom(st, code){
+    /* room doc bana/update karo; pehle se ho to PATCH, na ho to POST */
+    return fsFetch("GET", ["callRooms", code], "").then(function(r){
+      if (r.code === 200)
+        return fsPatch(["callRooms", code], roomFields(st, code, true));
+      return fsFetch("POST", ["callRooms"], "?documentId=" + encodeURIComponent(code),
+        { fields:roomFields(st, code, true) });
+    });
+  }
+  function saveStudentCall(st, code, active){
+    var email = teacherEmail();
+    st.callCode = active ? code : "";
+    st.callActive = !!active;
+    cacheStudents();
+    return fsPatch(["teachers", email, "students", st.id], {
+      callCode:{ stringValue:active ? code : "" },
+      callActive:{ booleanValue:!!active },
+      updatedAt:{ timestampValue:nowIso() }
+    });
+  }
+  function makeCallLink(st){
+    var code = callCodeNew();
+    return ensureRoom(st, code).then(function(r){
+      if (r.code < 200 || r.code >= 300) throw new Error("room " + r.code);
+      return saveStudentCall(st, code, true);
+    }).then(function(){ return code; });
+  }
+  function revokeCallLink(st){
+    var code = st.callCode;
+    var p = code
+      ? fsPatch(["callRooms", code], {
+          active:{ booleanValue:false },
+          status:{ stringValue:"revoked" },
+          teacherPresent:{ booleanValue:false },
+          updatedAt:{ timestampValue:nowIso() } })
+      : Promise.resolve({ code:200 });
+    return p.then(function(){ return saveStudentCall(st, "", false); });
+  }
+
+  /* ---------- call sheet (link manage) ---------- */
+  function callSheetEl(){
+    var el = $("callSheet");
+    if (el) return el;
+    el = document.createElement("div");
+    el.id = "callSheet";
+    el.style.cssText = "position:fixed;inset:0;z-index:1200;background:rgba(4,32,27,.55);display:none;align-items:flex-end;justify-content:center";
+    el.innerHTML =
+      '<div style="background:#fff;width:100%;max-width:560px;max-height:92vh;overflow:auto;border-radius:22px 22px 0 0;padding:20px 18px 26px;box-sizing:border-box">' +
+      '<div style="display:flex;align-items:center;gap:10px"><div style="font-size:26px">📹</div>' +
+      '<div style="flex:1;min-width:0"><b id="callSheetTitle" style="font-size:19px;color:#143128"></b>' +
+      '<div id="callSheetSub" style="color:#60756a;font-weight:700;font-size:13.5px"></div></div>' +
+      '<button type="button" id="callSheetClose" class="dash-btn small ghost">✕ Band</button></div>' +
+      '<div id="callSheetBody" style="margin-top:14px"></div></div>';
+    document.body.appendChild(el);
+    el.addEventListener("click", function(e){ if (e.target === el) el.style.display = "none"; });
+    el.querySelector("#callSheetClose").addEventListener("click", function(){ el.style.display = "none"; });
+    return el;
+  }
+  function openCallSheet(st){
+    if (!teacherEmail()){ lockGate("Video call login se khulegi 🔒"); return; }
+    var el = callSheetEl();
+    el.style.display = "flex";
+    $("callSheetTitle").textContent = st.name + " — Video Call";
+    var cat = catalogOf(st.book);
+    $("callSheetSub").textContent = "Aakhri parhai: " + (cat ? cat.title + " · " + cat.label(clampReaderPage(st.book, st.page)) : st.book);
+    renderCallSheet(st);
+  }
+  function sheetBtn(text, cls, fn){
+    var b = document.createElement("button");
+    b.type = "button"; b.className = "dash-btn " + (cls || "");
+    b.style.cssText = "width:100%;margin-top:10px;min-height:52px;font-size:16px";
+    b.textContent = text;
+    b.addEventListener("click", fn);
+    return b;
+  }
+  function renderCallSheet(st){
+    var body = $("callSheetBody");
+    body.innerHTML = "";
+    var note = document.createElement("div");
+    note.style.cssText = "color:#40564c;font-weight:700;font-size:14.5px;line-height:1.55";
+    if (!st.callCode || !st.callActive){
+      note.textContent = "Is student ka calling link abhi nahi bana. Link banayen, student ko bhej den — student browser me link khol kar call join kar lega, us ke paas app hona zaroori nahi.";
+      body.appendChild(note);
+      body.appendChild(sheetBtn("🔗 Calling Link Banayen", "gold", function(){
+        note.textContent = "Link ban raha hai…";
+        makeCallLink(st).then(function(){
+          toast("Calling link ban gaya ✓");
+          renderCallSheet(st); renderStudentList();
+        }).catch(function(){ note.textContent = "Link nahi bana. Internet check karke dobara koshish karen."; });
+      }));
+      return;
+    }
+    var link = callLinkOf(st.callCode);
+    note.textContent = "Ye link sirf " + st.name + " ke liye hai. Time fix ho to link bhej den, phir neeche se call shuru karen — student ki aakhri parhai khud khul jayegi aur screen share ka box bhi khud aa jayega.";
+    body.appendChild(note);
+    var box = document.createElement("div");
+    box.style.cssText = "margin-top:12px;background:#eef6f1;border:2px dashed #0b6b4f;border-radius:14px;padding:12px;font-weight:800;color:#0b463f;word-break:break-all;font-size:14px";
+    box.textContent = link;
+    body.appendChild(box);
+    body.appendChild(sheetBtn("📋 Link Copy Karen", "ghost", function(){
+      function done(){ toast("Link copy ho gaya ✓"); }
+      if (navigator.clipboard && navigator.clipboard.writeText)
+        navigator.clipboard.writeText(link).then(done, function(){ fallbackCopy(link); done(); });
+      else { fallbackCopy(link); done(); }
+    }));
+    body.appendChild(sheetBtn("💬 WhatsApp par Bhejen", "ghost", function(){
+      var msg = "Assalam-o-Alaikum " + st.name + ", sabaq ke liye is link par click karke video call join karen: " + link;
+      window.open("https://wa.me/?text=" + encodeURIComponent(msg), "_blank");
+    }));
+    body.appendChild(sheetBtn("📹 Call Shuru Karen — Aakhri Parhai + Screen Share", "gold", function(){
+      $("callSheet").style.display = "none";
+      startTeacherCall(st);
+    }));
+    body.appendChild(sheetBtn("🔄 Naya Link Banayen (purana band ho jayega)", "ghost", function(){
+      askConfirm("Naya link banayen?", "Purana link foran band ho jayega. Student ko naya link bhejna hoga.", function(){
+        var old = st.callCode;
+        fsPatch(["callRooms", old], { active:{ booleanValue:false },
+          status:{ stringValue:"revoked" }, updatedAt:{ timestampValue:nowIso() } })
+        .then(function(){ return makeCallLink(st); })
+        .then(function(){ toast("Naya link ban gaya ✓"); renderCallSheet(st); renderStudentList(); })
+        .catch(function(){ toast("Naya link nahi bana, internet check karen"); });
+      });
+    }));
+    body.appendChild(sheetBtn("⛔ Link Band Karen", "danger", function(){
+      askConfirm("Link band karen?", st.name + " ka calling link band ho jayega, woh is link se call join nahi kar sakega.", function(){
+        revokeCallLink(st).then(function(){
+          toast("Link band ho gaya");
+          renderCallSheet(st); renderStudentList();
+        }).catch(function(){ toast("Link band nahi hua, internet check karen"); });
+      });
+    }));
+  }
+  function fallbackCopy(text){
+    var ta = document.createElement("textarea");
+    ta.value = text; ta.style.position = "fixed"; ta.style.opacity = "0";
+    document.body.appendChild(ta); ta.select();
+    try { document.execCommand("copy"); } catch(e){}
+    ta.remove();
+  }
+
+  /* ---------- teacher call screen ---------- */
+  function callUiEl(){
+    var el = $("callUi");
+    if (el) return el;
+    el = document.createElement("div");
+    el.id = "callUi";
+    el.style.cssText = "position:fixed;inset:0;z-index:1300;background:#06231e;display:none;flex-direction:column";
+    el.innerHTML =
+      '<div style="position:relative;flex:1;min-height:0;background:#000">' +
+      '<video id="callRemote" autoplay playsinline style="width:100%;height:100%;object-fit:contain;background:#000"></video>' +
+      '<video id="callLocal" autoplay playsinline muted style="position:absolute;right:12px;bottom:12px;width:26%;max-width:220px;aspect-ratio:3/4;object-fit:cover;border-radius:14px;border:2px solid #fff;background:#123"></video>' +
+      '<div id="callStatus" style="position:absolute;top:12px;left:12px;right:12px;color:#fff;font-weight:900;font-size:16px;text-shadow:0 2px 8px #000"></div>' +
+      '<div id="callTimer" style="position:absolute;top:44px;left:12px;color:#ffe9a8;font-weight:900;text-shadow:0 2px 8px #000"></div>' +
+      '</div>' +
+      '<div id="callBar" style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center;padding:12px;background:#07332e">' +
+      '<button type="button" id="callMute" class="dash-btn small ghost">🎙 Mic Band</button>' +
+      '<button type="button" id="callCam" class="dash-btn small ghost">📷 Camera Band</button>' +
+      '<button type="button" id="callShare" class="dash-btn small gold">🖥 Screen Share</button>' +
+      '<button type="button" id="callMin" class="dash-btn small ghost">📖 Kitab Dekhen</button>' +
+      '<button type="button" id="callEnd" class="dash-btn small danger">📞 Call Khatam</button>' +
+      '</div>' +
+      '<button type="button" id="callMini" style="display:none;position:fixed;right:12px;bottom:86px;z-index:1301" class="dash-btn gold">📹 Call chal rahi hai — kholen</button>';
+    document.body.appendChild(el);
+    $("callMute").addEventListener("click", function(){
+      if (!callState || !callState.local) return;
+      var tr = callState.local.getAudioTracks()[0];
+      if (tr){ tr.enabled = !tr.enabled; this.textContent = tr.enabled ? "🎙 Mic Band" : "🎙 Mic On"; }
+    });
+    $("callCam").addEventListener("click", function(){
+      if (!callState || !callState.local) return;
+      var tr = callState.local.getVideoTracks()[0];
+      if (tr){ tr.enabled = !tr.enabled; this.textContent = tr.enabled ? "📷 Camera Band" : "📷 Camera On"; }
+    });
+    $("callShare").addEventListener("click", function(){ toggleScreenShare(); });
+    $("callEnd").addEventListener("click", function(){ endTeacherCall(true); });
+    $("callMin").addEventListener("click", function(){ minimizeCall(true); });
+    $("callMini").addEventListener("click", function(){ minimizeCall(false); });
+    return el;
+  }
+  function minimizeCall(min){
+    var el = callUiEl();
+    if (min){
+      el.style.display = "none";
+      var mini = $("callMini");
+      document.body.appendChild(mini);
+      mini.style.display = "";
+    } else {
+      el.style.display = "flex";
+      $("callMini").style.display = "none";
+    }
+  }
+  function callStatus(t){ var s = $("callStatus"); if (s) s.textContent = t; }
+
+  function startTeacherCall(st){
+    if (!teacherEmail()){ lockGate("Video call login se khulegi 🔒"); return; }
+    if (callState){ toast("Pehle chalti call khatam karen"); minimizeCall(false); return; }
+    if (!st.callCode || !st.callActive){ openCallSheet(st); return; }
+    /* 1) Aakhri parhai khud kholo (last read book + page) */
+    openStudent(st);
+    var ui = callUiEl();
+    ui.style.display = "flex";
+    $("callMini").style.display = "none";
+    callStatus(st.name + " ko call ho rahi hai…");
+    var cs = callState = {
+      st:st, code:st.callCode, pc:null, local:null, screen:null,
+      session:Date.now() + "-" + Math.floor(Math.random() * 1e9),
+      offerSeq:0, seenCands:{}, pendingCands:[], pollTimer:null, heartTimer:null,
+      connectedAt:0, ended:false, sharing:false, remoteStreams:{}
+    };
+    /* 2) Screen share ka box khud kholo — ye click ke foran baad hai
+       taake browser ijazat de. Cancel ho to call video se chalegi. */
+    var shareP = Promise.resolve(null);
+    if (navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia){
+      shareP = navigator.mediaDevices.getDisplayMedia({ video:true, audio:false })
+        .then(function(s){ return s; })
+        .catch(function(){ return null; });
+    }
+    var mediaP = (navigator.mediaDevices && navigator.mediaDevices.getUserMedia)
+      ? navigator.mediaDevices.getUserMedia({ video:true, audio:true })
+      : Promise.reject(new Error("no-media"));
+    Promise.all([shareP, mediaP]).then(function(res){
+      if (cs.ended) return;
+      cs.screen = res[0];
+      cs.local = res[1];
+      $("callLocal").srcObject = cs.local;
+      if (!cs.screen && !(navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia))
+        toast("Is device par screen share nahi hota — screen share ke liye desktop istemal karen. Video call chalegi.");
+      else if (!cs.screen)
+        toast("Screen share nahi chuna — call video ke sath chalegi. Dobara share ke liye 🖥 button hai.");
+      return setupTeacherPeer(cs);
+    }).catch(function(e){
+      if (cs.ended) return;
+      callStatus("Camera/mic nahi khula. Ijazat den aur dobara koshish karen.");
+      toast("Camera/mic ki ijazat nahi mili");
+      setTimeout(function(){ endTeacherCall(false); }, 2500);
+    });
+  }
+
+  function setupTeacherPeer(cs){
+    var pc = cs.pc = window.__tpc = new RTCPeerConnection({ iceServers:[
+      { urls:"stun:stun.l.google.com:19302" },
+      { urls:"stun:stun1.l.google.com:19302" } ] });
+    cs.local.getTracks().forEach(function(t){ pc.addTrack(t, cs.local); });
+    if (cs.screen) addScreenTrack(cs, true);
+    pc.onicecandidate = function(e){
+      if (!e.candidate) return;
+      fsFetch("POST", ["callRooms", cs.code, "tcands"], "", { fields:{
+        cand:{ stringValue:JSON.stringify(e.candidate) },
+        session:{ stringValue:cs.session },
+        createdAt:{ timestampValue:nowIso() } } }).catch(function(){});
+    };
+    pc.ontrack = function(e){
+      if (e.streams && e.streams[0]) $("callRemote").srcObject = e.streams[0];
+    };
+    pc.onconnectionstatechange = function(){
+      if (cs.ended) return;
+      if (pc.connectionState === "connected"){
+        if (!cs.connectedAt) cs.connectedAt = Date.now();
+        callStatus(cs.st.name + " call par hai ✓" + (cs.sharing ? " — screen share chal raha hai" : ""));
+      } else if (pc.connectionState === "disconnected" || pc.connectionState === "failed"){
+        callStatus("Connection kamzor hai… dobara jodne ki koshish ho rahi hai. Kuch networks par call connect nahi hoti, doosra internet try karen.");
+      }
+    };
+    /* purane candidates saaf, phir room teacher-waiting + offer */
+    return clearCands(cs, "tcands").then(function(){ return clearCands(cs, "scands"); })
+    .then(function(){
+      return fsPatch(["callRooms", cs.code], {
+        active:{ booleanValue:true },
+        status:{ stringValue:"teacher-waiting" },
+        session:{ stringValue:cs.session },
+        teacherPresent:{ booleanValue:true },
+        teacherSeenAt:{ timestampValue:nowIso() },
+        studentPresent:{ booleanValue:false },
+        answerSdp:{ stringValue:"" },
+        screenStreamId:{ stringValue:cs.screen ? cs.screen.id : "" },
+        updatedAt:{ timestampValue:nowIso() } });
+    }).then(function(r){
+      if (r.code < 200 || r.code >= 300) throw new Error("room " + r.code);
+      return sendTeacherOffer(cs);
+    }).then(function(){
+      callStatus(cs.st.name + " ke join ka intezar hai… link bhej kar join karwayen.");
+      if (cs.screen) minimizeCall(true); /* kitab nazar aye, share me wohi jaye */
+      cs.pollTimer = setInterval(function(){ pollTeacherRoom(cs); }, 1800);
+      cs.heartTimer = setInterval(function(){
+        if (cs.ended) return;
+        fsPatch(["callRooms", cs.code], {
+          teacherPresent:{ booleanValue:true },
+          teacherSeenAt:{ timestampValue:nowIso() } }).catch(function(){});
+        if (cs.connectedAt)
+          $("callTimer").textContent = "⏱ " + fmtClock(Date.now() - cs.connectedAt);
+      }, 4000);
+    }).catch(function(e){
+      callStatus("Call shuru nahi hui. Internet check karke dobara koshish karen.");
+      setTimeout(function(){ endTeacherCall(false); }, 2500);
+    });
+  }
+  function addScreenTrack(cs, initial){
+    var track = cs.screen.getVideoTracks()[0];
+    if (!track) return;
+    cs.screenSender = cs.pc.addTrack(track, cs.screen);
+    cs.sharing = true;
+    $("callShare").textContent = "🖥 Share Band Karen";
+    track.onended = function(){ stopScreenShare(cs); };
+    if (!initial){
+      fsPatch(["callRooms", cs.code], {
+        screenStreamId:{ stringValue:cs.screen.id },
+        updatedAt:{ timestampValue:nowIso() } }).catch(function(){});
+      sendTeacherOffer(cs);
+    }
+  }
+  function stopScreenShare(cs){
+    if (!cs.sharing) return;
+    cs.sharing = false;
+    if (cs.screenSender && cs.pc){ try { cs.pc.removeTrack(cs.screenSender); } catch(e){} }
+    cs.screenSender = null;
+    if (cs.screen){ cs.screen.getTracks().forEach(function(t){ t.stop(); }); cs.screen = null; }
+    $("callShare").textContent = "🖥 Screen Share";
+    if (!cs.ended){
+      fsPatch(["callRooms", cs.code], {
+        screenStreamId:{ stringValue:"" },
+        updatedAt:{ timestampValue:nowIso() } }).catch(function(){});
+      sendTeacherOffer(cs);
+      toast("Screen share band ho gaya, video call chal rahi hai");
+    }
+  }
+  function toggleScreenShare(){
+    var cs = callState;
+    if (!cs || cs.ended) return;
+    if (cs.sharing){ stopScreenShare(cs); return; }
+    if (!(navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia)){
+      toast("Is device par screen share nahi hota — screen share ke liye desktop (laptop) istemal karen.");
+      return;
+    }
+    navigator.mediaDevices.getDisplayMedia({ video:true, audio:false })
+      .then(function(s){
+        cs.screen = s;
+        addScreenTrack(cs, false);
+        toast("Screen share shuru ✓ — kitab wala safha student ko nazar ayega");
+        minimizeCall(true);
+      })
+      .catch(function(){ toast("Screen share cancel ho gaya, call chal rahi hai"); });
+  }
+  function sendTeacherOffer(cs){
+    cs.offerSeq++;
+    var seq = cs.offerSeq;
+    return cs.pc.createOffer().then(function(offer){
+      return cs.pc.setLocalDescription(offer).then(function(){ return offer; });
+    }).then(function(offer){
+      return fsPatch(["callRooms", cs.code], {
+        offerSdp:{ stringValue:offer.sdp },
+        offerSeq:{ integerValue:String(seq) },
+        session:{ stringValue:cs.session },
+        updatedAt:{ timestampValue:nowIso() } });
+    });
+  }
+  function clearCands(cs, sub){
+    return fsFetch("GET", ["callRooms", cs.code, sub], "?pageSize=100").then(function(r){
+      var docs = (r.json && r.json.documents) || [];
+      var chain = Promise.resolve();
+      docs.forEach(function(d){
+        chain = chain.then(function(){
+          return fsFetch("DELETE", ["callRooms", cs.code, sub, docIdOf(d.name)], "")
+            .catch(function(){});
+        });
+      });
+      return chain;
+    }).catch(function(){});
+  }
+  function pollTeacherRoom(cs){
+    if (cs.ended) return;
+    fsFetch("GET", ["callRooms", cs.code], "").then(function(r){
+      if (cs.ended || r.code !== 200) return;
+      var f = r.json.fields || {};
+      if (fvStr(f.session) !== cs.session) return;
+      var status = fvStr(f.status);
+      if (status === "ended-by-student"){
+        callStatus(cs.st.name + " ne call khatam kar di");
+        setTimeout(function(){ endTeacherCall(false); }, 1200);
+        return;
+      }
+      var ans = fvStr(f.answerSdp);
+      var ansSeq = fvInt(f.answerSeq);
+      if (ans && ansSeq === cs.offerSeq && cs.pc.signalingState === "have-local-offer"){
+        cs.pc.setRemoteDescription({ type:"answer", sdp:ans }).then(function(){
+          var q = cs.pendingCands; cs.pendingCands = [];
+          q.forEach(function(c){ cs.pc.addIceCandidate(c).catch(function(){}); });
+        }).catch(function(){});
+      }
+      if (fvBool(f.studentPresent) && !cs.connectedAt)
+        callStatus(cs.st.name + " join ho raha hai…");
+      return fsFetch("GET", ["callRooms", cs.code, "scands"], "?pageSize=100");
+    }).then(function(r){
+      if (!r || cs.ended || r.code !== 200) return;
+      ((r.json && r.json.documents) || []).forEach(function(d){
+        var id = docIdOf(d.name);
+        if (cs.seenCands[id]) return;
+        cs.seenCands[id] = true;
+        var f = d.fields || {};
+        if (fvStr(f.session) !== cs.session) return;
+        try {
+          var cand = JSON.parse(fvStr(f.cand));
+          if (cs.pc.remoteDescription) cs.pc.addIceCandidate(cand).catch(function(){});
+          else cs.pendingCands.push(cand);
+        } catch(e){}
+      });
+    }).catch(function(){});
+  }
+  function endTeacherCall(notify){
+    var cs = callState;
+    if (!cs){
+      var ui = $("callUi"); if (ui) ui.style.display = "none";
+      return;
+    }
+    cs.ended = true;
+    clearInterval(cs.pollTimer); clearInterval(cs.heartTimer);
+    /* call ka waqt student report me jud jaye */
+    if (cs.connectedAt){
+      var sec = Math.round((Date.now() - cs.connectedAt) / 1000);
+      if (sec >= 10){
+        enqueueOp(teacherEmail(), {
+          type:"report", studentId:cs.st.id, date:dateKey(new Date()),
+          seconds:sec, book:cs.st.book,
+          fromPage:clampReaderPage(cs.st.book, cs.st.page),
+          toPage:clampReaderPage(cs.st.book, cs.st.page) });
+        syncPending();
+      }
+    }
+    if (notify){
+      fsPatch(["callRooms", cs.code], {
+        status:{ stringValue:"ended" },
+        teacherPresent:{ booleanValue:false },
+        offerSdp:{ stringValue:"" }, answerSdp:{ stringValue:"" },
+        screenStreamId:{ stringValue:"" },
+        updatedAt:{ timestampValue:nowIso() } }).catch(function(){});
+    }
+    if (cs.pc){ try { cs.pc.close(); } catch(e){} }
+    if (cs.local) cs.local.getTracks().forEach(function(t){ t.stop(); });
+    if (cs.screen) cs.screen.getTracks().forEach(function(t){ t.stop(); });
+    callState = null;
+    var ui2 = $("callUi");
+    if (ui2) ui2.style.display = "none";
+    var mini = $("callMini"); if (mini) mini.style.display = "none";
+    var rv = $("callRemote"); if (rv) rv.srcObject = null;
+    var lv = $("callLocal"); if (lv) lv.srcObject = null;
+    toast("Call khatam ho gayi");
+  }
+  window.addEventListener("pagehide", function(){
+    if (callState && !callState.ended){
+      /* teacher page band kare to student ko waiting me na chhoro */
+      try {
+        fetch(fsBase() + "/callRooms/" + encodeURIComponent(callState.code) +
+          "?updateMask.fieldPaths=status&updateMask.fieldPaths=teacherPresent",
+          { method:"PATCH", keepalive:true,
+            headers:{ "Authorization":"Bearer " + fsIdToken(),
+                      "Content-Type":"application/json" },
+            body:JSON.stringify({ fields:{
+              status:{ stringValue:"ended" },
+              teacherPresent:{ booleanValue:false } } }) });
+      } catch(e){}
+    }
+  });
+
   /* ================= Admin System (v5.8) =================
      Sirf admin Gmail (asal Google verification ke baad teacherEmail()
      me aati hai) ko Admin section nazar ata hai. Baqi users ko wohi
