@@ -1565,6 +1565,7 @@ try { localStorage.setItem("dl_all_done","1"); } catch(e){} /* desktop par safha
 
 var PROJECT_ID = (window.FIREBASE_CONFIG && window.FIREBASE_CONFIG.projectId) || "quran-qaida-highlight";
 var verifiedEmail = "";
+var authVerified = false; /* v5.11 fail-closed: Admin sirf taaza verified login par */
 var cachedToken = "";
 var mySessionId = "";
 var driveToken = "";
@@ -1610,8 +1611,20 @@ try {
 } catch(e){}
 
 $("qqFreeBtn").addEventListener("click", function(){
-  try { sessionStorage.setItem("qq_entered","free"); } catch(e){}
+  /* v5.11: Free Version matlab koi login nahi — purana admin/aam
+     session lazmi saaf + Firebase signOut, warna Free me Admin
+     card dikh jata tha (restore hua session peeche chal raha tha). */
+  verifiedEmail=""; cachedToken=""; mySessionId=""; driveToken="";
+  authVerified=false; mismatchSid="";
+  try{
+    sessionStorage.setItem("qq_entered","free");
+    localStorage.removeItem("qq_desktop_logged");
+    localStorage.removeItem("qq_desktop_session");
+  }catch(e){}
+  if(window.firebase && firebase.auth) firebase.auth().signOut().catch(function(){});
   hideWelcome();
+  updateSidebarUser();
+  if(window.__authChanged) window.__authChanged();
 });
 $("qqGmail").addEventListener("keydown", function(e){ if(e.key==="Enter") $("qqLoginBtn").click(); });
 
@@ -1656,8 +1669,8 @@ function updateSidebarUser(){
   if (verifiedEmail){ u.textContent="Login: "+verifiedEmail; b.textContent="🚪 Logout"; }
   else { u.textContent="Free Version chal raha hai"; b.textContent="✉️ Gmail se Login Karen"; }
   var ab=$("qqSideAdmin");
-  if(!isAdminEmail(verifiedEmail)){
-    if(ab) ab.remove(); /* aam user/free: Admin button DOM me hi nahi */
+  if(!authVerified || !isAdminEmail(verifiedEmail)){
+    if(ab) ab.remove(); /* aam user/free/unverified: Admin button DOM me hi nahi */
   } else if(!ab){
     ab=document.createElement("button");
     ab.type="button"; ab.className="qq-nav"; ab.id="qqSideAdmin";
@@ -1753,7 +1766,7 @@ function finishLogin(user, isFresh){
     return checkAllowed(email, token).then(function(ok){
       if(!ok){
         return firebase.auth().signOut().then(function(){
-          verifiedEmail=""; cachedToken="";
+          verifiedEmail=""; cachedToken=""; authVerified=false;
           try{ localStorage.removeItem("qq_desktop_logged"); }catch(e){}
           showWelcome("Ye Gmail record me nahi hai — Lifetime Access Rs 500, Aqib Shahzad 0311 1991882");
           if(window.__authChanged) window.__authChanged();
@@ -1762,6 +1775,7 @@ function finishLogin(user, isFresh){
       }
       var proceed=function(){
         verifiedEmail=email;
+        authVerified=true; /* v5.11: allowed+session check ke baad hi */
         mismatchSid="";
         sessionGraceUntil=Date.now()+graceMs();
         try{
@@ -1888,6 +1902,7 @@ function startSessionPoll(){
 }
 function forceLogout(msg){
   verifiedEmail=""; cachedToken=""; mySessionId=""; driveToken=""; mismatchSid="";
+  authVerified=false;
   try{
     localStorage.removeItem("qq_desktop_logged");
     localStorage.removeItem("qq_desktop_session");
@@ -1916,7 +1931,13 @@ function initAuth(){
   auth.onAuthStateChanged(function(user){
     if(authReady && !user && verifiedEmail){ /* bahar se sign out */ }
     authReady=true;
-    if(user && !verifiedEmail && !loginBusy && !authPopupBusy){
+    var enteredFree=false;
+    try{ enteredFree=sessionStorage.getItem("qq_entered")==="free"; }catch(e){}
+    if(user && enteredFree && !authPopupBusy){
+      /* v5.11: user ne Free chuna hai — purana session peeche se
+         login karke Admin na dikhaye. */
+      auth.signOut().catch(function(){});
+    } else if(user && !verifiedEmail && !loginBusy && !authPopupBusy){
       /* Redirect se wapas aye hon to ye FRESH login hai — purana
          session id utha kar apne hi login ko logout na karo. */
       var fresh=false;
@@ -1933,6 +1954,12 @@ function initAuth(){
     }
   });
   $("qqLoginBtn").addEventListener("click", function(){
+    /* v5.11: nayi login koshish se pehle purani pehchan saaf —
+       adhoori koshish par purana Admin card na bacha rahe. */
+    verifiedEmail=""; cachedToken=""; authVerified=false;
+    try{ sessionStorage.removeItem("qq_entered"); }catch(e){}
+    updateSidebarUser();
+    if(window.__authChanged) window.__authChanged();
     var typed=$("qqGmail").value.trim().toLowerCase();
     var btn=$("qqLoginBtn"); btn.disabled=true; wMsg("Google login khul raha hai…");
     var provider=new firebase.auth.GoogleAuthProvider();
@@ -2311,6 +2338,7 @@ function driveRestoreDesktop(){
 /* ---------- AndroidAuth bridge ka desktop badal ---------- */
 window.AndroidAuth = {
   email:function(){ return verifiedEmail; },
+  adminVerified:function(){ return authVerified && isAdminEmail(verifiedEmail); },
   projectId:function(){ return PROJECT_ID; },
   idToken:function(){ return cachedToken; },
   requestLogin:function(){ if(!verifiedEmail) showWelcome(""); },
@@ -2323,7 +2351,7 @@ window.AndroidAuth = {
   },
   pickBook:function(name){ pickBookDesktop(name); },
   pickAdminBook:function(name){
-    if(!isAdminEmail(verifiedEmail)){
+    if(!authVerified || !isAdminEmail(verifiedEmail)){
       if(window.__adminBookError) window.__adminBookError("Admin sirf admin Gmail ke liye hai.");
       return;
     }
@@ -2749,6 +2777,10 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
     $("bottomNext").disabled = !pageOpen() || idx===total-1;
   }
   function render(){
+    /* v5.11: har render se pehle admin halat taaza check — purana
+       Admin card/drawer button kisi halat me bacha na rahe. */
+    try { syncAdminDrawer(); } catch(e){}
+    if (state.view==="admin" && !isAdmin()) state.view="start";
     syncView();
     if (thumbIO) thumbIO.disconnect();
     if (state.view==="start") renderStart();
@@ -7055,9 +7087,18 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
        khud aa kar device par cache ho jata hai. Aam user/free mode
        me token fetch hi nahi hota, code me embed kabhi nahi. */
   var ADMIN_EMAILS = ["txaqibshahzas@gmail.com", "qasimnoorps@gmail.com"];
+  /* v5.11 FAIL-CLOSED: Admin sirf tab jab is waqt verified admin
+     login pakka ho. Purana cache, restore hua session jis ki taaza
+     verification abhi nahi hui, Free Version, ya sirf Gmail type
+     karna — in sab par Admin card/button banta hi nahi. Bridge
+     adminVerified() na de to bhi Admin nahi (shak = band). */
   function isAdmin(){
     var em = teacherEmail();
-    return !!em && ADMIN_EMAILS.indexOf(em) >= 0;
+    if (!em || typeof ADMIN_EMAILS === "undefined" || ADMIN_EMAILS.indexOf(em) < 0) return false;
+    try {
+      if (!window.AndroidAuth || !AndroidAuth.adminVerified) return false;
+      return !!AndroidAuth.adminVerified();
+    } catch(e){ return false; }
   }
   var GH_REPO = "qasimnoorps-netizen/quran-qaida-highlight-assets";
   var MANIFEST_PATH = "assets/books-manifest.json";
