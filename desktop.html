@@ -746,6 +746,48 @@
   .student-card .acts .dash-btn{ min-width:calc(50% - 4px); }
   .student-card .acts .dash-btn{ flex:1; }
   .student-card .acts .dash-btn.danger{ flex:1; }
+  /* Admin user list — saaf professional rows (v5.9) */
+  .adm-addbox{ background:var(--tile); border:1px solid var(--tile-line);
+    border-radius:16px; padding:4px 14px 14px; margin-top:10px; }
+  .adm-listhead{ display:flex; align-items:center; gap:10px; margin:18px 0 10px; flex-wrap:wrap; }
+  .adm-listhead h4{ margin:0; font-size:16.5px; font-weight:900; flex:0 0 auto; }
+  .adm-count{ background:var(--green); color:#fff; border-radius:999px;
+    padding:3px 12px; font-size:13px; font-weight:900; }
+  .adm-search{ flex:1 1 200px; min-width:160px; border:2px solid var(--tile-line);
+    border-radius:12px; background:var(--tile); color:var(--ink); font:inherit;
+    font-weight:700; font-size:15px; padding:10px 12px; min-height:46px; }
+  .adm-user-list{ display:flex; flex-direction:column; gap:9px;
+    max-height:560px; overflow-y:auto; padding:2px; }
+  .adm-user-row{ display:flex; align-items:center; gap:12px; background:var(--tile);
+    border:1px solid var(--tile-line); border-radius:16px; padding:11px 13px;
+    box-shadow:0 4px 14px rgba(6,56,42,.07); }
+  .adm-ava{ flex:0 0 auto; width:46px; height:46px; border-radius:50%; color:#fff;
+    display:flex; align-items:center; justify-content:center;
+    font-size:19px; font-weight:900; }
+  .adm-user-info{ flex:1; min-width:0; }
+  .adm-user-name{ display:flex; align-items:center; gap:8px; flex-wrap:wrap;
+    font-size:16.5px; font-weight:900; line-height:1.25; word-break:break-word; }
+  .adm-badge{ background:linear-gradient(135deg,#c9a227,#e8c85a); color:#231a00;
+    border-radius:999px; padding:2px 10px; font-size:11.5px; font-weight:900;
+    letter-spacing:.4px; white-space:nowrap; }
+  .adm-user-email{ color:var(--muted); font-weight:700; font-size:13.5px;
+    word-break:break-all; line-height:1.35; }
+  .adm-user-meta{ color:var(--muted); font-weight:700; font-size:12.5px;
+    margin-top:2px; line-height:1.4; word-break:break-word; }
+  .adm-user-acts{ flex:0 0 auto; display:flex; gap:7px; }
+  .adm-act{ border:1.5px solid var(--tile-line); background:var(--paper);
+    color:var(--green); border-radius:10px; padding:8px 13px; min-height:40px;
+    font:inherit; font-size:13.5px; font-weight:900; cursor:pointer; }
+  .adm-act:hover{ border-color:var(--green); }
+  .adm-act.remove{ color:#b3261e; }
+  .adm-act.remove:hover{ border-color:#b3261e; background:#fdf1f0; }
+  body[data-board="green"] .adm-act, body[data-board="dark"] .adm-act{ color:var(--gold-soft); }
+  body[data-board="green"] .adm-act.remove, body[data-board="dark"] .adm-act.remove{ color:#ffb4ab; }
+  @media (max-width:560px){
+    .adm-user-row{ flex-wrap:wrap; }
+    .adm-user-acts{ width:100%; }
+    .adm-act{ flex:1; }
+  }
   /* sabaq ke doran upar wali patti */
   #studentBar{
     position:sticky; top:57px; z-index:36;
@@ -1662,16 +1704,27 @@ function checkAllowed(email, token){
       .then(function(r){ return r.status===200; });
   });
 }
+/* v5.9: desktop aur mobile ke session ALAG fields me hain
+   (sessionIdDesktop / sessionIdMobile). Pehle dono ek hi sessionId
+   likhte thay, is liye mobile par login karte hi desktop 15 second
+   ke check par auto logout ho jata tha (aur ulta bhi). Ab ek Gmail
+   mobile + desktop dono par ek sath login reh sakti hai; ek hi
+   qisam ke doosre device (doosra laptop / doosra mobile) par login
+   ho to pehla wala wajah ke sath logout hota hai. */
+var loginBusy=false;        /* fresh login chal raha hai: duplicate rok */
+var authPopupBusy=false;    /* Google popup khula hai: authState duplicate rok */
+var sessionGraceUntil=0;    /* login ke foran baad apna session na kaato */
+var mismatchSid="";         /* confirm ke liye pehla mismatch */
 function writeSession(email, token){
   mySessionId = uuid();
   var body={fields:{
-    sessionId:{stringValue:mySessionId},
+    sessionIdDesktop:{stringValue:mySessionId},
     email:{stringValue:email},
     device:{stringValue:"Desktop / laptop browser"},
     updatedAt:{timestampValue:new Date().toISOString()}
   }};
   var url=fsDocUrl("sessions",email)+
-    "?updateMask.fieldPaths=sessionId&updateMask.fieldPaths=email"+
+    "?updateMask.fieldPaths=sessionIdDesktop&updateMask.fieldPaths=email"+
     "&updateMask.fieldPaths=device&updateMask.fieldPaths=updatedAt";
   return fetch(url,{method:"PATCH",
     headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},
@@ -1681,6 +1734,8 @@ function writeSession(email, token){
     });
 }
 function finishLogin(user, isFresh){
+  if(loginBusy) return Promise.resolve();
+  loginBusy=true;
   return user.getIdToken(true).then(function(token){
     cachedToken=token;
     var email=String(user.email||"").trim().toLowerCase();
@@ -1696,6 +1751,8 @@ function finishLogin(user, isFresh){
       }
       var proceed=function(){
         verifiedEmail=email;
+        mismatchSid="";
+        sessionGraceUntil=Date.now()+graceMs();
         try{
           localStorage.setItem("qq_desktop_logged","1");
           sessionStorage.setItem("qq_entered","login");
@@ -1712,33 +1769,114 @@ function finishLogin(user, isFresh){
       if(!mySessionId) return writeSession(email, token).then(proceed);
       proceed();
     });
-  });
+  }).then(function(){ loginBusy=false; },
+          function(e){ loginBusy=false; throw e; });
 }
 var pollTimer=null;
+function pollMs(){
+  try{ var v=parseInt(localStorage.getItem("qq_poll_ms")||"",10);
+    if(v>=200 && v<=60000) return v; }catch(e){}
+  return 15000;
+}
+function graceMs(){
+  try{ var v=parseInt(localStorage.getItem("qq_grace_ms")||"",10);
+    if(v>=0 && v<=60000) return v; }catch(e){}
+  return 10000;
+}
+function confirmMs(){
+  try{ var v=parseInt(localStorage.getItem("qq_confirm_ms")||"",10);
+    if(v>=100 && v<=30000) return v; }catch(e){}
+  return 4000;
+}
+/* Ek check ka natija: "ok" | "gone" (doc nahi) | "other:<sid>" |
+   "unknown" (network/server masla — logout KABHI nahi) */
+function sessionCheckOnce(){
+  var user=firebase.auth().currentUser;
+  if(!user || !verifiedEmail) return Promise.resolve("unknown");
+  return user.getIdToken().then(function(token){
+    cachedToken=token;
+    return fetch(fsDocUrl("sessions",verifiedEmail),
+      {headers:{Authorization:"Bearer "+token}});
+  }).then(function(r){
+    if(r.status===404) return "gone";
+    if(r.status!==200) return "unknown";
+    return r.json().then(function(j){
+      var f=(j&&j.fields)||{};
+      var sid=f.sessionIdDesktop&&f.sessionIdDesktop.stringValue;
+      if(!sid) return "missing"; /* doc hai, desktop field nahi (mobile wala) */
+      if(!mySessionId || sid===mySessionId) return "ok";
+      return "other:"+sid;
+    });
+  }).catch(function(){ return "unknown"; });
+}
+function allowedCheckOnce(){
+  if(isAdminEmail(verifiedEmail)) return Promise.resolve("ok");
+  var user=firebase.auth().currentUser;
+  if(!user) return Promise.resolve("unknown");
+  return user.getIdToken().then(function(token){
+    return fsGet("allowedUsers",verifiedEmail,token);
+  }).then(function(st){
+    if(st===200) return "ok";
+    if(st===404) return "gone";
+    return "unknown";
+  }).catch(function(){ return "unknown"; });
+}
 function startSessionPoll(){
   if(pollTimer) return;
-  pollTimer=setInterval(function(){
-    if(!verifiedEmail) return;
-    var user=firebase.auth().currentUser;
-    if(!user) return;
-    user.getIdToken().then(function(token){
-      cachedToken=token;
-      return fetch(fsDocUrl("sessions",verifiedEmail),
-        {headers:{Authorization:"Bearer "+token}});
-    }).then(function(r){
-      if(r.status===404){ forceLogout("Login band kar diya gaya hai."); return null; }
-      if(r.status!==200) return null;
-      return r.json();
-    }).then(function(j){
-      if(!j) return;
-      var sid=j.fields&&j.fields.sessionId&&j.fields.sessionId.stringValue;
-      if(sid && mySessionId && sid!==mySessionId)
-        forceLogout("Doosre device (mobile/laptop) par login ho gaya hai.");
-    }).catch(function(){ /* offline: verified user chalta rahe */ });
-  },15000);
+  var tick=function(){
+    pollTimer=setTimeout(tick,pollMs());
+    if(!verifiedEmail || loginBusy) return;
+    if(Date.now()<sessionGraceUntil) return; /* apna naya session settle ho */
+    sessionCheckOnce().then(function(res){
+      if(!verifiedEmail) return;
+      if(res==="ok"){ mismatchSid=""; return; }
+      if(res==="unknown") return; /* network/server: login barqarar */
+      if(res==="missing"){
+        /* Desktop field gayab hai lekin doc hai — ye mobile login ya
+           purani version ki nishani hai, logout ki wajah nahi.
+           Apna desktop session khamoshi se dobara likh do. */
+        mismatchSid="";
+        var user=firebase.auth().currentUser;
+        if(user) user.getIdToken().then(function(t){
+          return writeSession(verifiedEmail,t);
+        }).then(function(){ sessionGraceUntil=Date.now()+graceMs(); })
+          .catch(function(){});
+        return;
+      }
+      /* "gone" ya "other:<sid>": pakka saboot chahiye — thodi dair
+         baad dobara check, wahi natija aye tab hi logout. Session
+         doc dair se aye ya beech me theek ho jaye to logout nahi. */
+      var first=res;
+      setTimeout(function(){
+        if(!verifiedEmail || loginBusy) return;
+        sessionCheckOnce().then(function(res2){
+          if(!verifiedEmail) return;
+          if(res2==="ok" || res2==="unknown" || res2==="missing"){
+            mismatchSid=""; return;
+          }
+          if(first==="gone" && res2==="gone"){
+            /* Session doc hi nahi: access remove hua ya admin ne
+               logout kiya. Allowed bhi check karke wajah batao. */
+            allowedCheckOnce().then(function(a){
+              if(a==="gone")
+                forceLogout("Aap ka access band kar diya gaya hai — Lifetime Access Rs 500, Aqib Shahzad 0311 1991882");
+              else if(a==="ok")
+                forceLogout("Login band kar diya gaya hai. Dobara login karen.");
+              /* allowed check unknown ho to logout nahi, agla poll dekhega */
+            });
+            return;
+          }
+          if(first.indexOf("other:")===0 && res2===first){
+            forceLogout("Doosre laptop/computer par isi Gmail se login ho gaya hai, is liye yahan logout ho gaya. Yahan chalana hai to dobara login karen.");
+          }
+        });
+      },confirmMs());
+    });
+  };
+  pollTimer=setTimeout(tick,pollMs());
 }
 function forceLogout(msg){
-  verifiedEmail=""; cachedToken=""; mySessionId=""; driveToken="";
+  verifiedEmail=""; cachedToken=""; mySessionId=""; driveToken=""; mismatchSid="";
   try{
     localStorage.removeItem("qq_desktop_logged");
     localStorage.removeItem("qq_desktop_session");
@@ -1759,13 +1897,21 @@ function initAuth(){
   var auth=firebase.auth();
   auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL).catch(function(){});
   auth.getRedirectResult().then(function(r){
-    if(r && r.user) return finishLogin(r.user,true);
+    if(r && r.user){
+      try{ sessionStorage.removeItem("qq_fresh_login"); }catch(e){}
+      return finishLogin(r.user,true);
+    }
   }).catch(function(){});
   auth.onAuthStateChanged(function(user){
     if(authReady && !user && verifiedEmail){ /* bahar se sign out */ }
     authReady=true;
-    if(user && !verifiedEmail){
-      finishLogin(user,false).catch(function(){
+    if(user && !verifiedEmail && !loginBusy && !authPopupBusy){
+      /* Redirect se wapas aye hon to ye FRESH login hai — purana
+         session id utha kar apne hi login ko logout na karo. */
+      var fresh=false;
+      try{ fresh=sessionStorage.getItem("qq_fresh_login")==="1";
+        if(fresh) sessionStorage.removeItem("qq_fresh_login"); }catch(e){}
+      finishLogin(user,fresh).catch(function(){
         showWelcome("Login check nahi ho saka — internet check karke dobara koshish karen.");
       });
     } else if(!user){
@@ -1782,7 +1928,9 @@ function initAuth(){
     var cp={prompt:"select_account"};
     if(typed) cp.login_hint=typed;
     provider.setCustomParameters(cp);
+    authPopupBusy=true;
     auth.signInWithPopup(provider).then(function(r){
+      authPopupBusy=false;
       var em=String(r.user.email||"").trim().toLowerCase();
       if(typed && em!==typed){
         return auth.signOut().then(function(){
@@ -1792,8 +1940,10 @@ function initAuth(){
       }
       return finishLogin(r.user,true).then(function(){ btn.disabled=false; });
     }).catch(function(e){
+      authPopupBusy=false;
       if(e && (e.code==="auth/popup-blocked"||e.code==="auth/cancelled-popup-request")){
         wMsg("Login page khul raha hai…");
+        try{ sessionStorage.setItem("qq_fresh_login","1"); }catch(_){}
         auth.signInWithRedirect(provider).catch(function(){
           btn.disabled=false; wMsg("Login nahi khul saka. Dobara koshish karen.");
         });
@@ -6890,6 +7040,7 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
   var globalBooks = [];        /* manifest wali admin kitaben */
   var adminUsers = [];
   var adminUsersLoaded = false;
+  var adminUserSearch = "";
   var adminPendingUpload = null; /* {title,urdu,free,count,getBlob,cleanup} */
 
   /* ---------- global (admin) kitaben: manifest se register ---------- */
@@ -7435,7 +7586,7 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
                  addedAt:fvTs(f.addedAt) };
       }).sort(function(a, b){ return a.email.localeCompare(b.email); });
       adminUsersLoaded = true;
-      adminUsersStatus(adminUsers.length + " Gmail ko access hai.");
+      adminUsersStatus("");
       renderAdminUsersList();
     }).catch(function(e){
       adminUsersStatus(e && e.noBridge
@@ -7555,9 +7706,26 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
         });
       });
   }
+  function admAvatarColor(seed){
+    var cols = ["#0b6b4f","#0e7c7b","#1d6fb8","#7b4fa6","#b85c1d",
+                "#a63d63","#4a6b1d","#8a6d1d"];
+    var h = 0;
+    for (var i = 0; i < seed.length; i++) h = (h * 31 + seed.charCodeAt(i)) >>> 0;
+    return cols[h % cols.length];
+  }
+  function admDateText(iso){
+    if (!iso) return "";
+    var d = new Date(iso);
+    if (isNaN(d.getTime())) return "";
+    var months = ["Jan","Feb","Mar","Apr","May","Jun",
+                  "Jul","Aug","Sep","Oct","Nov","Dec"];
+    return d.getDate() + " " + months[d.getMonth()] + " " + d.getFullYear();
+  }
   function renderAdminUsersList(){
     var list = $("adminUsersList");
     if (!list) return;
+    var countEl = $("adminUsersCount");
+    if (countEl) countEl.textContent = adminUsers.length + " users";
     list.innerHTML = "";
     if (!adminUsers.length){
       var msg = document.createElement("div"); msg.className = "dash-msg";
@@ -7567,39 +7735,75 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
       list.appendChild(msg);
       return;
     }
-    var grid = document.createElement("div"); grid.className = "student-grid";
-    adminUsers.forEach(function(u){
-      var card = document.createElement("div"); card.className = "student-card";
-      var head = document.createElement("div"); head.className = "head";
-      var ava = document.createElement("div"); ava.className = "student-ava";
-      ava.textContent = ADMIN_EMAILS.indexOf(u.email) >= 0 ? "👑" : "✉️";
-      var nm = document.createElement("div"); nm.className = "nm";
-      var nb = document.createElement("b"); nb.textContent = u.email;
-      var ns = document.createElement("span");
-      ns.textContent = [u.name, u.note,
-        ADMIN_EMAILS.indexOf(u.email) >= 0 ? "ADMIN" : ""]
-        .filter(Boolean).join(" · ") || "Access hai";
-      nm.appendChild(nb); nm.appendChild(ns);
-      head.appendChild(ava); head.appendChild(nm); card.appendChild(head);
-      var acts = document.createElement("div"); acts.className = "acts";
+    var q = adminUserSearch.trim().toLowerCase();
+    var shown = adminUsers.filter(function(u){
+      if (!q) return true;
+      return u.email.indexOf(q) >= 0 ||
+        String(u.name || "").toLowerCase().indexOf(q) >= 0 ||
+        String(u.note || "").toLowerCase().indexOf(q) >= 0;
+    }).slice().sort(function(a, b){
+      var aa = ADMIN_EMAILS.indexOf(a.email) >= 0 ? 0 : 1;
+      var bb = ADMIN_EMAILS.indexOf(b.email) >= 0 ? 0 : 1;
+      if (aa !== bb) return aa - bb;
+      return String(a.name || a.email).localeCompare(String(b.name || b.email));
+    });
+    if (!shown.length){
+      var none = document.createElement("div"); none.className = "dash-msg";
+      none.textContent = "“" + adminUserSearch.trim() + "” se koi user nahi mila.";
+      list.appendChild(none);
+      return;
+    }
+    var wrap = document.createElement("div"); wrap.className = "adm-user-list";
+    shown.forEach(function(u){
+      var isAdm = ADMIN_EMAILS.indexOf(u.email) >= 0;
+      var row = document.createElement("div"); row.className = "adm-user-row";
+      var ava = document.createElement("div"); ava.className = "adm-ava";
+      ava.style.background = isAdm
+        ? "linear-gradient(135deg,#c9a227,#e8c85a)"
+        : admAvatarColor(u.email);
+      ava.textContent = isAdm ? "👑"
+        : String(u.name || u.email || "?").trim().charAt(0).toUpperCase();
+      var info = document.createElement("div"); info.className = "adm-user-info";
+      var nameRow = document.createElement("div"); nameRow.className = "adm-user-name";
+      var nm = document.createElement("span");
+      nm.textContent = u.name || u.email.split("@")[0];
+      nameRow.appendChild(nm);
+      if (isAdm){
+        var badge = document.createElement("span");
+        badge.className = "adm-badge"; badge.textContent = "👑 ADMIN";
+        nameRow.appendChild(badge);
+      }
+      var em = document.createElement("div"); em.className = "adm-user-email";
+      em.textContent = u.email;
+      info.appendChild(nameRow); info.appendChild(em);
+      var metaParts = [];
+      var dt = admDateText(u.addedAt);
+      if (dt) metaParts.push("Add: " + dt);
+      if (u.note) metaParts.push(u.note);
+      if (metaParts.length){
+        var meta = document.createElement("div"); meta.className = "adm-user-meta";
+        meta.textContent = metaParts.join(" · ");
+        info.appendChild(meta);
+      }
+      var acts = document.createElement("div"); acts.className = "adm-user-acts";
       var edb = document.createElement("button");
-      edb.type = "button"; edb.className = "dash-btn small ghost";
+      edb.type = "button"; edb.className = "adm-act";
       edb.textContent = "✏️ Edit";
       edb.setAttribute("aria-label", u.email + " edit karen");
       edb.addEventListener("click", function(){ adminEditUser(u); });
       acts.appendChild(edb);
-      if (ADMIN_EMAILS.indexOf(u.email) < 0){
+      if (!isAdm){
         var del = document.createElement("button");
-        del.type = "button"; del.className = "dash-btn small danger";
-        del.textContent = "🗑 Remove";
+        del.type = "button"; del.className = "adm-act remove";
+        del.textContent = "Remove";
         del.setAttribute("aria-label", u.email + " ka access band karen");
         del.addEventListener("click", function(){ adminRemoveUser(u); });
         acts.appendChild(del);
       }
-      card.appendChild(acts);
-      grid.appendChild(card);
+      row.appendChild(ava); row.appendChild(info); row.appendChild(acts);
+      wrap.appendChild(row);
     });
-    list.appendChild(grid);
+    list.appendChild(wrap);
   }
 
   /* ---------- Admin screen ---------- */
@@ -7637,9 +7841,12 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
     var unote = document.createElement("div"); unote.className = "hint";
     unote.textContent = "Nayi Gmail add karte hi woh login kar sakegi. Remove karte hi access band ho jayega.";
     uw.appendChild(unote);
-    uw.appendChild(adminField("Nayi Gmail", "adminNewEmail", "email", "Maslan: teacher@gmail.com"));
-    uw.appendChild(adminField("Naam (ikhtiyari)", "adminNewName", "text", "Maslan: Fatima Teacher"));
-    uw.appendChild(adminField("Note (ikhtiyari)", "adminNewNote", "text", "Maslan: Rs 500 fees mil gayi"));
+    var addBox = document.createElement("div");
+    addBox.className = "adm-addbox";
+    addBox.appendChild(adminField("Nayi Gmail", "adminNewEmail", "email", "Maslan: teacher@gmail.com"));
+    addBox.appendChild(adminField("Naam (ikhtiyari)", "adminNewName", "text", "Maslan: Fatima Teacher"));
+    addBox.appendChild(adminField("Note (ikhtiyari)", "adminNewNote", "text", "Maslan: Rs 500 fees mil gayi"));
+    uw.appendChild(addBox);
     var urow = document.createElement("div");
     urow.style.cssText = "display:flex;gap:8px;margin-top:10px;flex-wrap:wrap";
     var addB = document.createElement("button");
@@ -7654,12 +7861,31 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
     refB.textContent = "↻ Refresh";
     refB.addEventListener("click", function(){ loadAdminUsers(); });
     urow.appendChild(addB); urow.appendChild(refB);
-    uw.appendChild(urow);
+    addBox.appendChild(urow);
     var ustat = document.createElement("div");
     ustat.id = "adminUsersStatus"; ustat.className = "hint";
     uw.appendChild(ustat);
+    var lhead = document.createElement("div");
+    lhead.className = "adm-listhead";
+    var lh4 = document.createElement("h4");
+    lh4.textContent = "Access wale users";
+    var cnt = document.createElement("span");
+    cnt.className = "adm-count"; cnt.id = "adminUsersCount";
+    cnt.textContent = adminUsers.length + " users";
+    var search = document.createElement("input");
+    search.type = "search"; search.className = "adm-search";
+    search.id = "adminUserSearch";
+    search.placeholder = "🔍 Naam ya Gmail se dhunden…";
+    search.value = adminUserSearch;
+    search.setAttribute("aria-label", "User dhunden");
+    search.addEventListener("input", function(){
+      adminUserSearch = search.value;
+      renderAdminUsersList();
+    });
+    lhead.appendChild(lh4); lhead.appendChild(cnt); lhead.appendChild(search);
+    uw.appendChild(lhead);
     var ulist = document.createElement("div");
-    ulist.id = "adminUsersList"; ulist.style.marginTop = "12px";
+    ulist.id = "adminUsersList";
     uw.appendChild(ulist);
     sectionsEl.appendChild(uw);
 
