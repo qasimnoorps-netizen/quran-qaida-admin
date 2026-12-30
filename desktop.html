@@ -1528,6 +1528,8 @@ var mySessionId = "";
 var driveToken = "";
 var driveTokenExp = 0;
 var authReady = false;
+var ADMIN_EMAILS = ["txaqibshahzas@gmail.com","qasimnoorps@gmail.com"];
+function isAdminEmail(em){ return ADMIN_EMAILS.indexOf(String(em||"").toLowerCase())>=0; }
 
 function $(id){ return document.getElementById(id); }
 function esc(s){ return String(s||"").replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];}); }
@@ -1583,6 +1585,7 @@ sidebar.innerHTML =
  '<button type="button" class="qq-nav" data-nav="dashboard">🎓 Dashboard</button>' +
  '<button type="button" class="qq-nav" data-nav="poster">🎨 Poster</button>' +
  '<button type="button" class="qq-nav" data-nav="author">👤 Author</button>' +
+ '<button type="button" class="qq-nav" data-nav="admin" id="qqSideAdmin" style="display:none">👑 Admin</button>' +
  '<button type="button" class="qq-nav" id="qqSideShare">⛶ Share / Fullscreen<span class="qq-k">F</span></button>' +
  '<div class="qq-spacer"></div>' +
  '<div id="qqSideUser"></div>' +
@@ -1611,6 +1614,8 @@ function updateSidebarUser(){
   if(!u||!b) return;
   if (verifiedEmail){ u.textContent="Login: "+verifiedEmail; b.textContent="🚪 Logout"; }
   else { u.textContent="Free Version chal raha hai"; b.textContent="✉️ Gmail se Login Karen"; }
+  var ab=$("qqSideAdmin");
+  if(ab) ab.style.display = isAdminEmail(verifiedEmail) ? "" : "none";
 }
 updateSidebarUser();
 
@@ -1646,6 +1651,7 @@ function fsGet(coll, email, token){
     .then(function(r){ return r.status; });
 }
 function checkAllowed(email, token){
+  if (isAdminEmail(email)) return Promise.resolve(true);
   return fsGet("allowedUsers", email, token).then(function(st){
     if (st===200) return true;
     if (st!==404) throw new Error("net");
@@ -2155,6 +2161,46 @@ window.AndroidAuth = {
     try{ localStorage.setItem("qq_free_poster_used","1"); }catch(e){}
   },
   pickBook:function(name){ pickBookDesktop(name); },
+  pickAdminBook:function(name){
+    if(!isAdminEmail(verifiedEmail)){
+      if(window.__adminBookError) window.__adminBookError("Admin sirf admin Gmail ke liye hai.");
+      return;
+    }
+    var input=document.createElement("input");
+    input.type="file"; input.accept="application/pdf,image/*"; input.multiple=true;
+    input.style.display="none"; document.body.appendChild(input);
+    input.addEventListener("change",function(){
+      var files=Array.prototype.slice.call(input.files||[]);
+      input.remove();
+      if(!files.length) return;
+      var title=(name||"").trim() ||
+        files[0].name.replace(/\.[^.]+$/,"").replace(/[-_]+/g," ").trim() || "Kitab";
+      var progress=function(pct,msg){
+        if(window.__adminBookProgress) window.__adminBookProgress(pct,msg); };
+      progress(2,"Kitab ban rahi hai…");
+      var work;
+      if(files.length===1 && /pdf$/i.test(files[0].type+files[0].name)){
+        work=pdfToPages(files[0],progress);
+      } else {
+        var pages=[], chain=Promise.resolve();
+        files.forEach(function(f,i){
+          chain=chain.then(function(){
+            progress(Math.round((i+1)/files.length*100),"Tasveer "+(i+1)+" / "+files.length+"…");
+            return blobToJpeg(f,1400).then(function(b){ pages.push(b); });
+          });
+        });
+        work=chain.then(function(){ return pages; });
+      }
+      work.then(function(pages){
+        if(!pages.length) throw new Error("empty");
+        if(window.__adminBookReady) window.__adminBookReady(pages,title);
+      }).catch(function(){
+        if(window.__adminBookError)
+          window.__adminBookError("Kitab nahi ban saki — PDF ya tasaveer dobara chunen.");
+      });
+    });
+    input.click();
+  },
   myBooks:function(){
     return JSON.stringify(myBooksCache.map(function(b){
       return {id:b.id,title:b.title,pages:b.pages};
@@ -2512,6 +2558,7 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
     document.body.classList.toggle("view-start", state.view==="start");
     document.body.classList.toggle("view-author", state.view==="author");
     document.body.classList.toggle("view-dashboard", state.view==="dashboard");
+    document.body.classList.toggle("view-admin", state.view==="admin");
     document.body.classList.toggle("view-poster", state.view==="poster");
     document.body.classList.toggle("page-open", pageOpen());
     if (!pageOpen()) document.body.classList.remove("tools-open");
@@ -2547,6 +2594,7 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
     else if (state.view==="home") renderHome();
     else if (state.view==="author") renderAuthor();
     else if (state.view==="dashboard") renderDashboard();
+    else if (state.view==="admin") renderAdmin();
     else if (state.view==="poster") renderPoster();
     else if (state.view==="pages") renderPages();
     else if (isBookView()) renderBook(state.view);
@@ -2585,10 +2633,12 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
     return true;
   }
   function isLockedView(view){
+    if (BOOKS[view] && BOOKS[view].free) return false; /* admin ki FREE kitab */
     return !hasAccess() && !!BOOKS[view];
   }
   window.__authChanged = function(msg){
     loadMyBooks();
+    loadBooksManifest();
     var dd = $("drawerDashboard");
     if (dd){
       dd.style.display = "";
@@ -2720,6 +2770,8 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
                               : "Pehla poster FREE")
                            : "Text likhen · PNG save / share","poster"]
     ];
+    if (isAdmin())
+      opts.push(["👑","Admin","Users access · Kitaben manage karen","admin"]);
     var rc = resumeCardEl();
     if (rc) sectionsEl.appendChild(rc);
     var grid = document.createElement("div"); grid.className = "start-grid";
@@ -2784,6 +2836,13 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
       ["نماز", "Islami Behno Ki Namaz", "313 safhay", function(){ goView("namaz"); }, "namaz"],
       ["مصنف", "Author", "Call · Facebook", function(){ goView("author"); }, "author"]
     ]);
+    globalBooks.forEach(function(b){
+      var key = globalBookKey(b.id);
+      items.splice(items.length - 1, 0,
+        [b.urdu || "کتاب", b.title,
+         b.pages + " safhay" + (b.free ? " · FREE" : ""),
+         (function(k){ return function(){ goView(k); }; })(key), key]);
+    });
     var rc2 = resumeCardEl();
     if (rc2) sectionsEl.appendChild(rc2);
     var stats = document.createElement("div"); stats.className = "home-stats";
@@ -5436,6 +5495,7 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
   }
   /* Jo kitab user khole, us ki baqi files queue me sab se pehle. */
   function prioritizeBookDownload(view){
+    if (view && view.indexOf("g_") === 0){ queueGlobalDownload(view); return; }
     if (view && view.indexOf("my_") === 0) return; /* apni kitab mobile par hi hai */
     if (view !== "pages" && !BOOKS[view]) return;
     if (!dlQueue.length){ startBackgroundDownload(); return; }
@@ -5452,6 +5512,7 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
   /* ---------------- view tabs ---------------- */
   window.__qqGo = function(v){ goView(v); };
   function goView(view){
+    if (view === "admin" && !isAdmin()){ toast("Admin sirf admin Gmail ke liye hai"); return; }
     if (isLockedView(view)){
       lockGate("Ye kitab lock hai 🔒");
       return;
@@ -6806,6 +6867,813 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
   $("reportSheet").addEventListener("click", function(e){
     if (e.target === $("reportSheet")) closeReport();
   });
+  /* ================= Admin System (v5.7) =================
+     Sirf admin Gmail (asal Google verification ke baad teacherEmail()
+     me aati hai) ko Admin section nazar ata hai. Baqi users ko wohi
+     purana wala nazar ata hai. Sirf Gmail type karne se admin kabhi
+     nahi khulta — teacherEmail() sirf verified login se bharti hai.
+     - Users: Firestore allowedUsers add / edit / remove
+     - Global kitaben: admin upload -> files GitHub assets repo me
+       (assets/admin-books/<id>/...) + assets/books-manifest.json
+     - GitHub token sirf admin ke apne device par save hota hai,
+       code/server me kabhi nahi jata. */
+  var ADMIN_EMAILS = ["txaqibshahzas@gmail.com", "qasimnoorps@gmail.com"];
+  function isAdmin(){
+    var em = teacherEmail();
+    return !!em && ADMIN_EMAILS.indexOf(em) >= 0;
+  }
+  var GH_REPO = "qasimnoorps-netizen/quran-qaida-highlight-assets";
+  var MANIFEST_PATH = "assets/books-manifest.json";
+  var globalBooks = [];        /* manifest wali admin kitaben */
+  var adminUsers = [];
+  var adminUsersLoaded = false;
+  var adminPendingUpload = null; /* {title,urdu,free,count,getBlob,cleanup} */
+
+  /* ---------- global (admin) kitaben: manifest se register ---------- */
+  function globalBookKey(id){ return "g_" + id; }
+  function registerGlobalBook(e){
+    if (!e || !/^[a-z0-9][a-z0-9-]*$/.test(e.id || "") || !(e.pages > 0)) return;
+    var key = globalBookKey(e.id);
+    var dir = "admin-books/" + e.id;
+    BOOKS[key] = {
+      title:e.title || "Kitab", urdu:e.urdu || "کتاب",
+      desc:(e.pages) + " safhay.",
+      kind:"pages", count:e.pages, total:e.pages + 1, min:1,
+      jumpMin:1, jumpMax:e.pages, starts:null, links:null,
+      free:!!e.free, globalId:e.id,
+      label:function(pg){ return "Safha " + pg; },
+      img:function(pg){ return ASSET_BASE + dir + "/" + ("00" + pg).slice(-3) + ".jpg"; },
+      thumb:function(pg){ return ASSET_BASE + dir + "/" + ("00" + pg).slice(-3) + ".jpg"; },
+      aspect:"1000/1414", online:false,
+      endMsg:(e.title || "Kitab") + " ke saaray safhaat khatam — MashaAllah!"
+    };
+    if (state.bookPage[key] === undefined) state.bookPage[key] = null;
+    if (!state.bookMarks[key]) state.bookMarks[key] = {};
+    var found = false;
+    BOOK_CATALOG.forEach(function(c){
+      if (c.id === key){ found = true; c.title = BOOKS[key].title; c.max = e.pages; }
+    });
+    if (!found){
+      BOOK_CATALOG.push({
+        id:key, title:BOOKS[key].title, urdu:BOOKS[key].urdu,
+        min:1, max:e.pages, hint:"Safha 1 se " + e.pages,
+        toReader:function(n){ return n; },
+        label:function(pg){ return "Safha " + pg; }
+      });
+    }
+  }
+  function unregisterGlobalBook(id){
+    var key = globalBookKey(id);
+    delete BOOKS[key];
+    BOOK_CATALOG = BOOK_CATALOG.filter(function(c){ return c.id !== key; });
+    if (state.bookPage[key] !== undefined) delete state.bookPage[key];
+    if (state.bookMarks[key]) delete state.bookMarks[key];
+  }
+  function applyManifest(books){
+    var oldIds = {};
+    globalBooks.forEach(function(b){ oldIds[b.id] = true; });
+    var newIds = {};
+    (books || []).forEach(function(b){ if (b && b.id) newIds[b.id] = true; });
+    Object.keys(oldIds).forEach(function(id){
+      if (!newIds[id]) unregisterGlobalBook(id);
+    });
+    globalBooks = (books || []).filter(function(b){
+      return b && /^[a-z0-9][a-z0-9-]*$/.test(b.id || "") && b.pages > 0;
+    });
+    globalBooks.forEach(registerGlobalBook);
+    try { localStorage.setItem("qq_books_manifest", JSON.stringify(globalBooks)); } catch(e){}
+  }
+  function loadCachedManifest(){
+    try {
+      var arr = JSON.parse(localStorage.getItem("qq_books_manifest") || "[]");
+      if (Array.isArray(arr) && arr.length) applyManifest(arr);
+    } catch(e){}
+  }
+  /* Background me manifest check — screen change nahi hoti; sirf
+     Books/Start/Admin par hon to wohi screen taza ho jati hai. */
+  function loadBooksManifest(){
+    return fetch(ASSET_BASE + "books-manifest.json?t=" + Date.now(), { cache:"no-store" })
+      .then(function(r){
+        if (r.status === 404) return { books:[] };
+        if (!r.ok) throw new Error("manifest " + r.status);
+        return r.json();
+      })
+      .then(function(j){
+        var before = JSON.stringify(globalBooks);
+        applyManifest((j && j.books) || []);
+        var changed = JSON.stringify(globalBooks) !== before;
+        if (changed && (state.view === "home" || state.view === "start" || state.view === "admin")){
+          var y = window.scrollY || 0;
+          render();
+          window.scrollTo({ top:y, behavior:"instant" });
+        }
+        return globalBooks;
+      })
+      .catch(function(){ return globalBooks; /* internet na ho to purani list */ });
+  }
+  /* Nayi kitab khule to us ke safhay background download queue me —
+     mobile par native cache me save ho kar offline bhi chalegi. */
+  function queueGlobalDownload(view){
+    var cfg = BOOKS[view];
+    if (!cfg || !cfg.globalId) return;
+    try { if (localStorage.getItem("dl_done_" + view)) return; } catch(e){}
+    if (dlActive > 0) return;
+    dlQueue = []; dlQueued = {}; dlViewLeft = {}; dlViewFailed = {};
+    dlTotal = 0; dlDone = 0; dlFailed = 0; dlViewLeft[view] = 0;
+    for (var p = 1; p <= cfg.count; p++){
+      var url = cfg.img(p);
+      if (dlQueued[url]) continue;
+      dlQueued[url] = true;
+      dlQueue.push({ url:url, view:view });
+      dlViewLeft[view]++; dlTotal++;
+    }
+    if (!dlTotal) return;
+    dlStarted = true;
+    dlProgress();
+    var workers = Math.min(6, dlTotal);
+    dlActive = workers;
+    for (var w = 0; w < workers; w++) dlWorker();
+  }
+
+  /* ---------- GitHub API (token sirf is device par) ---------- */
+  function ghToken(){
+    try { return localStorage.getItem("qq_gh_token") || ""; } catch(e){ return ""; }
+  }
+  function ghApi(method, path, bodyObj){
+    var token = ghToken();
+    if (!token){
+      var err = new Error("no-token"); err.noToken = true;
+      return Promise.reject(err);
+    }
+    var opt = { method:method, headers:{
+      "Authorization":"Bearer " + token,
+      "Accept":"application/vnd.github+json",
+      "X-GitHub-Api-Version":"2022-11-28"
+    }};
+    if (bodyObj !== undefined){
+      opt.headers["Content-Type"] = "application/json";
+      opt.body = JSON.stringify(bodyObj);
+    }
+    return fetch("https://api.github.com/repos/" + GH_REPO + path, opt)
+      .then(function(r){
+        return r.text().then(function(txt){
+          var json = {};
+          try { json = txt ? JSON.parse(txt) : {}; } catch(e){}
+          return { code:r.status, json:json };
+        });
+      });
+  }
+  function ghErrorText(r){
+    if (r.code === 401) return "GitHub token ghalat ya expire ho gaya hai — naya token dalen.";
+    if (r.code === 403) return "GitHub ne ijazat nahi di — token ko is repo (quran-qaida-highlight-assets) ki Contents Read/Write permission den.";
+    if (r.code === 404) return "GitHub repo nahi mila — token ko is repo ki permission hai ya nahi, check karen.";
+    if (r.code === 422) return "GitHub ne file qabool nahi ki (code 422) — dobara koshish karen.";
+    return "GitHub par upload nahi hua (code " + r.code + ") — internet check karke dobara koshish karen.";
+  }
+  function blobToBase64(blob){
+    return new Promise(function(res, rej){
+      var r = new FileReader();
+      r.onload = function(){ res(String(r.result).split(",")[1] || ""); };
+      r.onerror = function(){ rej(new Error("read")); };
+      r.readAsDataURL(blob);
+    });
+  }
+  function utf8ToBase64(s){ return btoa(unescape(encodeURIComponent(s))); }
+  function base64ToUtf8(s){ return decodeURIComponent(escape(atob(String(s).replace(/\s/g, "")))); }
+  function ghGetManifest(){
+    return ghApi("GET", "/contents/" + MANIFEST_PATH + "?ref=main").then(function(r){
+      if (r.code === 404) return { books:[] };
+      if (r.code < 200 || r.code >= 300) throw ghFail(r);
+      if (!r.json.content) return { books:r.json.books || [] };
+      var j = JSON.parse(base64ToUtf8(r.json.content));
+      return { books:(j && j.books) || [] };
+    });
+  }
+  function ghFail(r){
+    var e = new Error(ghErrorText(r)); e.ghCode = r.code; return e;
+  }
+  /* entries: [{path, sha}] — sha null = file delete. Ek hi commit:
+     manifest aur safhay sath jate hain, aadhi kitab users ko nahi dikhti. */
+  function ghCommit(entries, message){
+    var headSha, baseTree;
+    return ghApi("GET", "/git/ref/heads/main").then(function(r){
+      if (r.code !== 200) throw ghFail(r);
+      headSha = r.json.object.sha;
+      return ghApi("GET", "/git/commits/" + headSha);
+    }).then(function(r){
+      if (r.code !== 200) throw ghFail(r);
+      baseTree = r.json.tree.sha;
+      return ghApi("POST", "/git/trees", {
+        base_tree:baseTree,
+        tree:entries.map(function(e){
+          return { path:e.path, mode:"100644", type:"blob", sha:e.sha };
+        })
+      });
+    }).then(function(r){
+      if (r.code !== 201) throw ghFail(r);
+      return ghApi("POST", "/git/commits", {
+        message:message, tree:r.json.sha, parents:[headSha]
+      });
+    }).then(function(r){
+      if (r.code !== 201) throw ghFail(r);
+      return ghApi("PATCH", "/git/refs/heads/main", { sha:r.json.sha });
+    }).then(function(r){
+      if (r.code !== 200) throw ghFail(r);
+      return true;
+    });
+  }
+  function ghManifestBlob(books){
+    var content = JSON.stringify({ version:1, books:books }, null, 1);
+    return ghApi("POST", "/git/blobs", {
+      content:utf8ToBase64(content), encoding:"base64"
+    }).then(function(r){
+      if (r.code !== 201) throw ghFail(r);
+      return r.json.sha;
+    });
+  }
+  function slugifyTitle(t){
+    var s = String(t || "").toLowerCase().replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "").slice(0, 40);
+    return (s || "kitab") + "-" + Date.now().toString(36);
+  }
+  function adminStatus(msg){
+    var el = $("adminBookStatus");
+    if (el) el.textContent = msg || "";
+  }
+  function adminProgress(pct, msg){
+    var bar = $("adminBookProgress"), txt = $("adminBookProgressText");
+    if (bar){ bar.style.display = "block"; bar.querySelector("i").style.width = pct + "%"; }
+    if (txt) txt.textContent = msg || "";
+  }
+  window.__adminBookProgress = function(pct, msg){ adminProgress(pct, msg); };
+  window.__adminBookError = function(msg){
+    adminProgress(0, "");
+    var bar = $("adminBookProgress"); if (bar) bar.style.display = "none";
+    if (msg) toast(msg);
+  };
+  /* Desktop shim: tasaveer blobs seedha deta hai */
+  window.__adminBookReady = function(blobs, title){
+    adminPendingUpload = {
+      title:title, count:blobs.length,
+      getBlob:function(i){ return Promise.resolve(blobs[i - 1]); },
+      cleanup:function(){}
+    };
+    startAdminUpload();
+  };
+  /* Mobile native: safhay teacherbooks.local se milte hain */
+  window.__adminBookDone = function(json){
+    var b = null;
+    try { b = JSON.parse(json); } catch(e){}
+    if (!b){ toast("Kitab nahi ban saki — dobara chunen."); return; }
+    adminPendingUpload = {
+      title:b.title, count:b.pages, localId:b.id,
+      getBlob:function(i){
+        return fetch("https://teacherbooks.local/" + b.id + "/" +
+                     ("00" + i).slice(-3) + ".jpg")
+          .then(function(r){ if (!r.ok) throw new Error("page"); return r.blob(); });
+      },
+      cleanup:function(){
+        try {
+          if (window.AndroidAuth && window.AndroidAuth.deleteMyBook)
+            window.AndroidAuth.deleteMyBook(b.id);
+        } catch(e){}
+      }
+    };
+    startAdminUpload();
+  };
+  function startAdminUpload(){
+    var up = adminPendingUpload;
+    if (!up) return;
+    var titleEl = $("adminBookTitle"), urduEl = $("adminBookUrdu"),
+        freeEl = $("adminBookFree");
+    up.title = (titleEl && titleEl.value.trim()) || up.title || "Kitab";
+    up.urdu = urduEl ? urduEl.value.trim() : "";
+    up.free = freeEl ? freeEl.value === "free" : false;
+    if (!ghToken()){
+      adminStatus("Pehle upar GitHub token dalen, phir “Upload Dobara Try Karen” dabayen — kitab ke safhay tayyar hain, zaya nahi honge.");
+      toast("GitHub token dalen");
+      return;
+    }
+    var id = up.id || slugifyTitle(up.title);
+    up.id = id;
+    var entries = [];
+    adminProgress(1, "GitHub par upload shuru…");
+    adminStatus("");
+    var chain = Promise.resolve();
+    var step = function(i){
+      return up.getBlob(i).then(blobToBase64).then(function(b64){
+        return ghApi("POST", "/git/blobs", { content:b64, encoding:"base64" });
+      }).then(function(r){
+        if (r.code !== 201) throw ghFail(r);
+        entries.push({
+          path:"assets/admin-books/" + id + "/" + ("00" + i).slice(-3) + ".jpg",
+          sha:r.json.sha
+        });
+        adminProgress(Math.round(i / up.count * 92),
+          "GitHub par safha " + i + " / " + up.count + " ja raha hai…");
+      });
+    };
+    for (var i = 1; i <= up.count; i++)
+      (function(i){ chain = chain.then(function(){ return step(i); }); })(i);
+    chain.then(function(){
+      adminProgress(95, "Kitab ki list (manifest) update ho rahi hai…");
+      return ghGetManifest().then(function(m){
+        var books = m.books.filter(function(b){ return b.id !== id; });
+        books.push({ id:id, title:up.title, urdu:up.urdu || "کتاب",
+                     pages:up.count, free:!!up.free,
+                     addedAt:new Date().toISOString() });
+        return ghManifestBlob(books).then(function(sha){
+          entries.push({ path:MANIFEST_PATH, sha:sha });
+          return ghCommit(entries, "Admin kitab add: " + up.title).then(function(){
+            return books;
+          });
+        });
+      });
+    }).then(function(books){
+      applyManifest(books);
+      if (up.cleanup) up.cleanup();
+      adminPendingUpload = null;
+      adminProgress(100, "");
+      var bar = $("adminBookProgress"); if (bar) bar.style.display = "none";
+      toast("Kitab GitHub par upload ho gayi ✓ Sab users ko Books me nazar ayegi");
+      if (state.view === "admin") renderAdmin();
+    }).catch(function(e){
+      var bar = $("adminBookProgress"); if (bar) bar.style.display = "none";
+      adminStatus((e && e.message ? e.message : "Upload nahi hua.") +
+        " Kitab ke safhay tayyar hain — masla theek karke “Upload Dobara Try Karen” dabayen, dobara file chunne ki zaroorat nahi.");
+      toast("Upload nahi hua — tafseel neeche dekhen");
+      var rb = $("adminRetryBtn"); if (rb) rb.style.display = "";
+    });
+  }
+  function adminEditBook(b){
+    askEdit("✏️ Kitab Edit — " + b.title, [
+      { id:"title", label:"Kitab ka naam", type:"text", value:b.title, maxLength:60 },
+      { id:"urdu", label:"Urdu naam", type:"text", value:b.urdu || "", maxLength:60 },
+      { id:"free", label:"Access", type:"select", value:b.free ? "free" : "locked",
+        options:[{ value:"locked", text:"🔒 Locked — login se khulegi" },
+                 { value:"free", text:"FREE — baghair login khulegi" }] }
+    ], function(v){
+      var title = String(v.title || "").trim();
+      if (!title){ toast("Kitab ka naam likhen"); return; }
+      if (!ghToken()){ toast("Pehle GitHub token dalen"); adminStatus("Kitab edit karne ke liye GitHub token chahiye — upar token dalen."); return; }
+      adminStatus("Kitab update ho rahi hai…");
+      ghGetManifest().then(function(m){
+        var books = m.books.map(function(x){
+          if (x.id !== b.id) return x;
+          return { id:x.id, title:title, urdu:String(v.urdu || "").trim() || "کتاب",
+                   pages:x.pages, free:v.free === "free", addedAt:x.addedAt };
+        });
+        return ghManifestBlob(books).then(function(sha){
+          return ghCommit([{ path:MANIFEST_PATH, sha:sha }],
+            "Admin kitab edit: " + title).then(function(){ return books; });
+        });
+      }).then(function(books){
+        applyManifest(books);
+        toast("Kitab update ho gayi ✓");
+        if (state.view === "admin") renderAdmin();
+      }).catch(function(e){
+        adminStatus(e && e.message ? e.message : "Kitab update nahi hui.");
+      });
+    });
+  }
+  function adminDeleteBook(b){
+    askConfirm("“" + b.title + "” delete karen?",
+      "Kya aap waqai ye kitab delete karna chahte hain? Ye GitHub se hat jayegi aur sab users ki Books list se gayab ho jayegi.",
+      function(){
+        if (!ghToken()){ toast("Pehle GitHub token dalen"); adminStatus("Kitab delete karne ke liye GitHub token chahiye — upar token dalen."); return; }
+        adminStatus("Kitab delete ho rahi hai…");
+        ghGetManifest().then(function(m){
+          var books = m.books.filter(function(x){ return x.id !== b.id; });
+          return ghManifestBlob(books).then(function(sha){
+            var entries = [{ path:MANIFEST_PATH, sha:sha }];
+            for (var p = 1; p <= b.pages; p++)
+              entries.push({ path:"assets/admin-books/" + b.id + "/" +
+                             ("00" + p).slice(-3) + ".jpg", sha:null });
+            return ghCommit(entries, "Admin kitab delete: " + b.title)
+              .then(function(){ return books; });
+          });
+        }).then(function(books){
+          applyManifest(books);
+          toast("Kitab delete ho gayi ✓");
+          if (state.view === "admin") renderAdmin();
+        }).catch(function(e){
+          adminStatus(e && e.message ? e.message : "Kitab delete nahi hui.");
+        });
+      });
+  }
+
+  /* ---------- Admin: users (allowedUsers) ---------- */
+  function adminUsersStatus(msg){
+    var el = $("adminUsersStatus");
+    if (el) el.textContent = msg || "";
+  }
+  function loadAdminUsers(){
+    if (!isAdmin()) return;
+    adminUsersStatus("Users load ho rahe hain…");
+    fsFetch("GET", ["allowedUsers"], "?pageSize=200").then(function(r){
+      if (r.code === 401 || r.code === 403){
+        adminUsersStatus("Ijazat nahi mili — Firestore rules me admin (" +
+          teacherEmail() + ") ki ijazat update honi chahiye. Rules update hote hi ye list chalegi.");
+        return;
+      }
+      if (r.code < 200 || r.code >= 300){
+        adminUsersStatus("Users load nahi hue (code " + r.code + ") — internet check karke Refresh dabayen.");
+        return;
+      }
+      var docs = r.json.documents || [];
+      adminUsers = docs.map(function(d){
+        var f = d.fields || {};
+        return { email:docIdOf(d.name).toLowerCase(),
+                 name:fvStr(f.name), note:fvStr(f.note),
+                 addedAt:fvTs(f.addedAt) };
+      }).sort(function(a, b){ return a.email.localeCompare(b.email); });
+      adminUsersLoaded = true;
+      adminUsersStatus(adminUsers.length + " Gmail ko access hai.");
+      renderAdminUsersList();
+    }).catch(function(e){
+      adminUsersStatus(e && e.noBridge
+        ? "Login bridge nahi mila — logout karke dobara login karen."
+        : "Internet nahi mila — users load nahi hue, internet on karke Refresh dabayen.");
+    });
+  }
+  function saveAllowedUser(email, name, note, addedAt){
+    return fsFetch("PATCH", ["allowedUsers", email],
+      "?updateMask.fieldPaths=email&updateMask.fieldPaths=name" +
+      "&updateMask.fieldPaths=note&updateMask.fieldPaths=addedAt" +
+      "&updateMask.fieldPaths=addedBy", {
+        fields:{
+          email:{ stringValue:email },
+          name:{ stringValue:name || "" },
+          note:{ stringValue:note || "" },
+          addedAt:{ timestampValue:addedAt || nowIso() },
+          addedBy:{ stringValue:teacherEmail() }
+        }
+      });
+  }
+  function validEmail(s){ return /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(s); }
+  function adminAddUser(email, name, note){
+    email = String(email || "").trim().toLowerCase();
+    if (!validEmail(email)){ toast("Sahi Gmail likhen"); return; }
+    if (adminUsers.some(function(u){ return u.email === email; })){
+      toast("Ye Gmail pehle se list me hai"); return;
+    }
+    adminUsersStatus(email + " add ho rahi hai…");
+    saveAllowedUser(email, name, note, null).then(function(r){
+      if (r.code < 200 || r.code >= 300){
+        adminUsersStatus(r.code === 401 || r.code === 403
+          ? "Ijazat nahi mili — Firestore rules me admin ki ijazat update honi chahiye."
+          : "Gmail add nahi hui (code " + r.code + ") — internet check karen.");
+        return;
+      }
+      adminUsers.push({ email:email, name:name || "", note:note || "", addedAt:nowIso() });
+      adminUsers.sort(function(a, b){ return a.email.localeCompare(b.email); });
+      var em = $("adminNewEmail"), nm = $("adminNewName"), nt = $("adminNewNote");
+      if (em) em.value = ""; if (nm) nm.value = ""; if (nt) nt.value = "";
+      adminUsersStatus(email + " ko access mil gaya ✓ Ab woh login kar sakti hai.");
+      toast("Access mil gaya ✓");
+      renderAdminUsersList();
+    }).catch(function(){
+      adminUsersStatus("Internet nahi mila — Gmail add nahi hui, dobara koshish karen.");
+    });
+  }
+  function adminEditUser(u){
+    var isAdm = ADMIN_EMAILS.indexOf(u.email) >= 0;
+    askEdit("✏️ User Edit", [
+      { id:"email", label:"Gmail", type:"text", value:u.email, maxLength:80,
+        hint:isAdm ? "Ye admin Gmail hai — isay badalna/remove karna band hai." : "Gmail badlen to purani band ho jayegi, nayi ko access milega." },
+      { id:"name", label:"Naam", type:"text", value:u.name || "", maxLength:60 },
+      { id:"note", label:"Note", type:"text", value:u.note || "", maxLength:120 }
+    ], function(v){
+      var email = String(v.email || "").trim().toLowerCase();
+      var name = String(v.name || "").trim();
+      var note = String(v.note || "").trim();
+      if (!validEmail(email)){ toast("Sahi Gmail likhen"); return; }
+      if (isAdm && email !== u.email){ toast("Admin Gmail nahi badli ja sakti"); return; }
+      if (email !== u.email &&
+          adminUsers.some(function(x){ return x.email === email; })){
+        toast("Ye Gmail pehle se list me hai"); return;
+      }
+      adminUsersStatus("Save ho raha hai…");
+      saveAllowedUser(email, name, note, u.addedAt || null).then(function(r){
+        if (r.code < 200 || r.code >= 300){
+          adminUsersStatus(r.code === 401 || r.code === 403
+            ? "Ijazat nahi mili — Firestore rules me admin ki ijazat update honi chahiye."
+            : "Save nahi hua (code " + r.code + ") — internet check karen.");
+          return null;
+        }
+        if (email === u.email) return true;
+        /* Gmail badli: purani access + session band karo */
+        return fsFetch("DELETE", ["allowedUsers", u.email], "").then(function(){
+          return fsFetch("DELETE", ["sessions", u.email], "").catch(function(){});
+        }).then(function(){ return true; });
+      }).then(function(ok){
+        if (!ok) return;
+        u.email = email; u.name = name; u.note = note;
+        adminUsers.sort(function(a, b){ return a.email.localeCompare(b.email); });
+        adminUsersStatus(email + " save ho gayi ✓");
+        toast("Save ho gaya ✓");
+        renderAdminUsersList();
+      }).catch(function(){
+        adminUsersStatus("Internet nahi mila — save nahi hua, dobara koshish karen.");
+      });
+    });
+  }
+  function adminRemoveUser(u){
+    if (ADMIN_EMAILS.indexOf(u.email) >= 0){
+      toast("Admin Gmail remove nahi ho sakti"); return;
+    }
+    askConfirm(u.email + " ka access band karen?",
+      "Kya aap waqai is Gmail ka access khatam karna chahte hain? Woh login nahi kar sakegi, aur agar abhi login hai to check par logout ho jayegi.",
+      function(){
+        adminUsersStatus(u.email + " remove ho rahi hai…");
+        fsFetch("DELETE", ["allowedUsers", u.email], "").then(function(r){
+          if (r.code < 200 || r.code >= 300){
+            adminUsersStatus(r.code === 401 || r.code === 403
+              ? "Ijazat nahi mili — Firestore rules me admin ki ijazat update honi chahiye."
+              : "Remove nahi hui (code " + r.code + ") — internet check karen.");
+            return null;
+          }
+          return fsFetch("DELETE", ["sessions", u.email], "")
+            .catch(function(){ return null; });
+        }).then(function(r){
+          if (r === null && adminUsers.some(function(x){ return x.email === u.email; }) &&
+              $("adminUsersStatus") &&
+              $("adminUsersStatus").textContent.indexOf("remove ho rahi") < 0) return;
+          adminUsers = adminUsers.filter(function(x){ return x.email !== u.email; });
+          adminUsersStatus(u.email + " ka access band ho gaya ✓");
+          toast("Access band ho gaya ✓");
+          renderAdminUsersList();
+        }).catch(function(){
+          adminUsersStatus("Internet nahi mila — remove nahi hui, dobara koshish karen.");
+        });
+      });
+  }
+  function renderAdminUsersList(){
+    var list = $("adminUsersList");
+    if (!list) return;
+    list.innerHTML = "";
+    if (!adminUsers.length){
+      var msg = document.createElement("div"); msg.className = "dash-msg";
+      msg.textContent = adminUsersLoaded
+        ? "Abhi koi Gmail list me nahi. Upar se nayi Gmail add karen."
+        : "List load ho rahi hai…";
+      list.appendChild(msg);
+      return;
+    }
+    var grid = document.createElement("div"); grid.className = "student-grid";
+    adminUsers.forEach(function(u){
+      var card = document.createElement("div"); card.className = "student-card";
+      var head = document.createElement("div"); head.className = "head";
+      var ava = document.createElement("div"); ava.className = "student-ava";
+      ava.textContent = ADMIN_EMAILS.indexOf(u.email) >= 0 ? "👑" : "✉️";
+      var nm = document.createElement("div"); nm.className = "nm";
+      var nb = document.createElement("b"); nb.textContent = u.email;
+      var ns = document.createElement("span");
+      ns.textContent = [u.name, u.note,
+        ADMIN_EMAILS.indexOf(u.email) >= 0 ? "ADMIN" : ""]
+        .filter(Boolean).join(" · ") || "Access hai";
+      nm.appendChild(nb); nm.appendChild(ns);
+      head.appendChild(ava); head.appendChild(nm); card.appendChild(head);
+      var acts = document.createElement("div"); acts.className = "acts";
+      var edb = document.createElement("button");
+      edb.type = "button"; edb.className = "dash-btn small ghost";
+      edb.textContent = "✏️ Edit";
+      edb.setAttribute("aria-label", u.email + " edit karen");
+      edb.addEventListener("click", function(){ adminEditUser(u); });
+      acts.appendChild(edb);
+      if (ADMIN_EMAILS.indexOf(u.email) < 0){
+        var del = document.createElement("button");
+        del.type = "button"; del.className = "dash-btn small danger";
+        del.textContent = "🗑 Remove";
+        del.setAttribute("aria-label", u.email + " ka access band karen");
+        del.addEventListener("click", function(){ adminRemoveUser(u); });
+        acts.appendChild(del);
+      }
+      card.appendChild(acts);
+      grid.appendChild(card);
+    });
+    list.appendChild(grid);
+  }
+
+  /* ---------- Admin screen ---------- */
+  function adminField(labelText, id, type, placeholder){
+    var wrap = document.createElement("div");
+    var l = document.createElement("label"); l.textContent = labelText;
+    l.setAttribute("for", id);
+    var inp = document.createElement("input");
+    inp.id = id; inp.type = type || "text";
+    inp.placeholder = placeholder || "";
+    inp.setAttribute("autocomplete", "off");
+    wrap.appendChild(l); wrap.appendChild(inp);
+    return wrap;
+  }
+  function renderAdmin(){
+    state.tiles = []; state.current = -1;
+    sectionsEl.innerHTML = "";
+    if (!isAdmin()){
+      state.view = "start";
+      renderStart();
+      return;
+    }
+    $("topTitle").textContent = "Admin";
+    $("topSub").textContent = "Users · Kitaben Manage Karen";
+    $("lessonUrdu").textContent = "ایڈمن";
+    $("lessonDesc").textContent = "Sirf admin ke liye — " + teacherEmail();
+    $("lessonTip").style.display = "none";
+
+    /* --- Users --- */
+    var uw = document.createElement("div");
+    uw.className = "dash-form open";
+    var uh = document.createElement("h3");
+    uh.textContent = "👥 Users — Gmail Access";
+    uw.appendChild(uh);
+    var unote = document.createElement("div"); unote.className = "hint";
+    unote.textContent = "Nayi Gmail add karte hi woh login kar sakegi. Remove karte hi access band ho jayega.";
+    uw.appendChild(unote);
+    uw.appendChild(adminField("Nayi Gmail", "adminNewEmail", "email", "Maslan: teacher@gmail.com"));
+    uw.appendChild(adminField("Naam (ikhtiyari)", "adminNewName", "text", "Maslan: Fatima Teacher"));
+    uw.appendChild(adminField("Note (ikhtiyari)", "adminNewNote", "text", "Maslan: Rs 500 fees mil gayi"));
+    var urow = document.createElement("div");
+    urow.style.cssText = "display:flex;gap:8px;margin-top:10px;flex-wrap:wrap";
+    var addB = document.createElement("button");
+    addB.type = "button"; addB.className = "dash-btn gold"; addB.id = "adminAddUserBtn";
+    addB.textContent = "＋ Gmail Add Karen — Access Den";
+    addB.addEventListener("click", function(){
+      adminAddUser($("adminNewEmail").value, $("adminNewName").value.trim(),
+                   $("adminNewNote").value.trim());
+    });
+    var refB = document.createElement("button");
+    refB.type = "button"; refB.className = "dash-btn ghost";
+    refB.textContent = "↻ Refresh";
+    refB.addEventListener("click", function(){ loadAdminUsers(); });
+    urow.appendChild(addB); urow.appendChild(refB);
+    uw.appendChild(urow);
+    var ustat = document.createElement("div");
+    ustat.id = "adminUsersStatus"; ustat.className = "hint";
+    uw.appendChild(ustat);
+    var ulist = document.createElement("div");
+    ulist.id = "adminUsersList"; ulist.style.marginTop = "12px";
+    uw.appendChild(ulist);
+    sectionsEl.appendChild(uw);
+
+    /* --- Kitaben --- */
+    var bw = document.createElement("div");
+    bw.className = "dash-form open";
+    bw.style.marginTop = "14px";
+    var bh = document.createElement("h3");
+    bh.textContent = "📚 Kitaben Manage Karen (Admin)";
+    bw.appendChild(bh);
+    var bnote = document.createElement("div"); bnote.className = "hint";
+    bnote.textContent = "Yahan upload ki gayi kitab GitHub par jayegi aur sab users ko Books me nazar ayegi. " +
+      "App ki asal kitaben (Noorani Qaida waghera) fixed hain, woh yahan se edit/delete nahi hotin.";
+    bw.appendChild(bnote);
+
+    /* token */
+    var tokWrap = adminField("GitHub Token (sirf pehli dafa)", "adminGhToken",
+      "password", ghToken() ? "Token save hai ✓ — badalna ho to naya likhen" : "Apna GitHub token yahan dalen");
+    bw.appendChild(tokWrap);
+    var tokNote = document.createElement("div"); tokNote.className = "hint";
+    tokNote.textContent = "Token banane ka tareeqa: GitHub kholen → Settings → Developer settings → " +
+      "Personal access tokens → Fine-grained token → sirf quran-qaida-highlight-assets repo chunen, " +
+      "Contents: Read and write permission den. Token sirf is device par save hota hai, app ke code ya server me nahi jata.";
+    bw.appendChild(tokNote);
+    var tokRow = document.createElement("div");
+    tokRow.style.cssText = "display:flex;gap:8px;margin-top:8px;flex-wrap:wrap";
+    var tokSave = document.createElement("button");
+    tokSave.type = "button"; tokSave.className = "dash-btn ghost"; tokSave.id = "adminTokenSaveBtn";
+    tokSave.textContent = "Token Save Karo";
+    tokSave.addEventListener("click", function(){
+      var v = $("adminGhToken").value.trim();
+      if (!v){ toast("Token likhen"); return; }
+      try { localStorage.setItem("qq_gh_token", v); } catch(e){}
+      $("adminGhToken").value = "";
+      adminStatus("Token check ho raha hai…");
+      ghApi("GET", "").then(function(r){
+        if (r.code === 200)
+          adminStatus("Token theek hai ✓ Ab kitab upload kar sakte hain.");
+        else
+          adminStatus(ghErrorText(r));
+      }).catch(function(){
+        adminStatus("Internet nahi mila — token save ho gaya hai, upload par check ho jayega.");
+      });
+    });
+    var tokDel = document.createElement("button");
+    tokDel.type = "button"; tokDel.className = "dash-btn ghost";
+    tokDel.textContent = "Token Hatao";
+    tokDel.addEventListener("click", function(){
+      try { localStorage.removeItem("qq_gh_token"); } catch(e){}
+      toast("Token hata diya gaya");
+      renderAdmin();
+    });
+    tokRow.appendChild(tokSave); tokRow.appendChild(tokDel);
+    bw.appendChild(tokRow);
+
+    bw.appendChild(adminField("Kitab ka naam", "adminBookTitle", "text", "Maslan: Meri Nayi Qaida"));
+    bw.appendChild(adminField("Urdu naam (ikhtiyari)", "adminBookUrdu", "text", "Maslan: میری قاعدہ"));
+    var fl = document.createElement("label"); fl.textContent = "Access";
+    fl.setAttribute("for", "adminBookFree");
+    var fsel = document.createElement("select"); fsel.id = "adminBookFree";
+    var o1 = document.createElement("option");
+    o1.value = "locked"; o1.textContent = "🔒 Locked — login se khulegi";
+    var o2 = document.createElement("option");
+    o2.value = "free"; o2.textContent = "FREE — baghair login khulegi";
+    fsel.appendChild(o1); fsel.appendChild(o2);
+    bw.appendChild(fl); bw.appendChild(fsel);
+    var upB = document.createElement("button");
+    upB.type = "button"; upB.className = "dash-btn gold"; upB.id = "adminUploadBtn";
+    upB.style.marginTop = "10px";
+    upB.textContent = "⬆ Kitab Upload Karen (PDF / Tasaveer)";
+    upB.addEventListener("click", function(){
+      if (!ghToken()){
+        toast("Pehle GitHub token dalen");
+        adminStatus("Kitab GitHub par bhejne ke liye pehli dafa token dalna hoga — upar token wala box dekhen.");
+        var t = $("adminGhToken"); if (t) t.focus();
+        return;
+      }
+      if (!(window.AndroidAuth && window.AndroidAuth.pickAdminBook)){
+        toast("Is version me kitab upload nahi ho sakti — app update karen");
+        return;
+      }
+      window.AndroidAuth.pickAdminBook($("adminBookTitle").value.trim());
+    });
+    bw.appendChild(upB);
+    var retryB = document.createElement("button");
+    retryB.type = "button"; retryB.className = "dash-btn"; retryB.id = "adminRetryBtn";
+    retryB.style.marginTop = "10px";
+    retryB.style.display = adminPendingUpload ? "" : "none";
+    retryB.textContent = "↻ Upload Dobara Try Karen";
+    retryB.addEventListener("click", function(){ startAdminUpload(); });
+    bw.appendChild(retryB);
+    var prog = document.createElement("div");
+    prog.id = "adminBookProgress";
+    prog.style.cssText = "display:none;height:8px;background:rgba(0,0,0,.15);border-radius:99px;margin-top:12px;overflow:hidden";
+    prog.innerHTML = "<i style='display:block;height:100%;width:0%;background:#c9a227;transition:width .3s'></i>";
+    bw.appendChild(prog);
+    var ptxt = document.createElement("div");
+    ptxt.id = "adminBookProgressText"; ptxt.className = "hint";
+    bw.appendChild(ptxt);
+    var bstat = document.createElement("div");
+    bstat.id = "adminBookStatus"; bstat.className = "hint";
+    bw.appendChild(bstat);
+
+    /* admin kitabon ki list */
+    var lh = document.createElement("h3");
+    lh.textContent = "Admin ki upload ki gayi kitaben";
+    lh.style.marginTop = "16px";
+    bw.appendChild(lh);
+    if (!globalBooks.length){
+      var none = document.createElement("div"); none.className = "dash-msg";
+      none.textContent = "Abhi koi admin kitab nahi. Upar se pehli kitab upload karen.";
+      bw.appendChild(none);
+    } else {
+      var grid = document.createElement("div"); grid.className = "student-grid";
+      globalBooks.forEach(function(b){
+        var card = document.createElement("div"); card.className = "student-card";
+        var head = document.createElement("div"); head.className = "head";
+        var ava = document.createElement("div"); ava.className = "student-ava";
+        ava.textContent = "📖";
+        var nm = document.createElement("div"); nm.className = "nm";
+        var nb = document.createElement("b"); nb.textContent = b.title;
+        var ns = document.createElement("span");
+        ns.textContent = b.pages + " safhay · " + (b.free ? "FREE" : "🔒 Locked");
+        nm.appendChild(nb); nm.appendChild(ns);
+        head.appendChild(ava); head.appendChild(nm); card.appendChild(head);
+        var acts = document.createElement("div"); acts.className = "acts";
+        var open = document.createElement("button");
+        open.type = "button"; open.className = "dash-btn small";
+        open.textContent = "▶ Kholen";
+        open.addEventListener("click", function(){
+          state.bookPage[globalBookKey(b.id)] = null;
+          goView(globalBookKey(b.id));
+        });
+        var edb = document.createElement("button");
+        edb.type = "button"; edb.className = "dash-btn small ghost";
+        edb.textContent = "✏️ Edit";
+        edb.setAttribute("aria-label", b.title + " edit karen");
+        edb.addEventListener("click", function(){ adminEditBook(b); });
+        var del = document.createElement("button");
+        del.type = "button"; del.className = "dash-btn small danger";
+        del.textContent = "🗑 Delete";
+        del.setAttribute("aria-label", b.title + " delete karen");
+        del.addEventListener("click", function(){ adminDeleteBook(b); });
+        acts.appendChild(open); acts.appendChild(edb); acts.appendChild(del);
+        card.appendChild(acts);
+        grid.appendChild(card);
+      });
+      bw.appendChild(grid);
+    }
+    sectionsEl.appendChild(bw);
+
+    renderAdminUsersList();
+    loadAdminUsers();
+    loadBooksManifest();
+    requestAnimationFrame(sizeInk);
+  }
+  loadCachedManifest();
+  setTimeout(loadBooksManifest, 1200);
+  window.addEventListener("online", function(){ loadBooksManifest(); });
+
+
   var drawerDash = $("drawerDashboard");
   if (drawerDash){
     if (!teacherEmail())
