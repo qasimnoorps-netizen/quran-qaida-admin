@@ -23,8 +23,9 @@
   .note{margin-top:14px;color:#60756a;font-weight:700;font-size:13.5px;line-height:1.6;text-align:center}
   #call{display:none;position:fixed;inset:0;background:#06231e;flex-direction:column;z-index:10}
   #stage{position:relative;flex:1;min-height:0;background:#000}
-  #remote{width:100%;height:100%;object-fit:contain;background:#000}
-  #local{position:absolute;right:12px;bottom:12px;width:26%;max-width:200px;aspect-ratio:3/4;object-fit:cover;border-radius:14px;border:2px solid #fff;background:#123}
+  #remote{width:100%;height:100%;object-fit:contain;background:#fff}
+  #teacherCam{position:absolute;left:12px;bottom:12px;width:24%;max-width:180px;aspect-ratio:3/4;object-fit:cover;border-radius:14px;border:2px solid #ffe9a8;background:#123}
+  #local{position:absolute;right:12px;bottom:12px;width:24%;max-width:180px;aspect-ratio:3/4;object-fit:cover;border-radius:14px;border:2px solid #fff;background:#123}
   #status{position:absolute;top:12px;left:12px;right:12px;color:#fff;font-weight:900;font-size:16px;text-shadow:0 2px 8px #000;line-height:1.45}
   #bar{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;padding:12px;background:#07332e}
   #bar button{background:#fff;color:#0b463f;border:2px solid #0b6b4f}
@@ -41,13 +42,14 @@
     <input id="name" type="text" autocomplete="name" placeholder="Maslan: Ahmed">
     <button class="join" id="joinBtn" type="button">📹 Call Join Karen</button>
     <div id="msg" aria-live="polite"></div>
-    <div class="note">App ya login zaroori nahi. Join dabane par browser camera aur mic ki ijazat mangega — <b>Allow</b> karen. Teacher call me hoga to aap seedha call par aa jayenge, warna intezar ka pegham ayega.</div>
+    <div class="note">Join dabayen, camera/mic <b>Allow</b> karen — bas. Teacher ka safha aap ko bara nazar ayega.</div>
   </div>
 </div>
 
 <div id="call">
   <div id="stage">
-    <video id="remote" autoplay playsinline></video>
+    <video id="remote" autoplay playsinline muted></video>
+    <video id="teacherCam" autoplay playsinline></video>
     <video id="local" autoplay playsinline muted></video>
     <div id="status"></div>
   </div>
@@ -65,6 +67,10 @@ var PROJECT = "quran-qaida-highlight";
 var BASE = "https://firestore.googleapis.com/v1/projects/" + PROJECT +
            "/databases/(default)/documents";
 var code = new URLSearchParams(location.search).get("r") || "";
+if (!code){
+  var m = location.pathname.match(/\/c\/([0-9a-fA-F]{20,})/);
+  if (m) code = m[1];
+}
 var $ = function(id){ return document.getElementById(id); };
 var msg = $("msg");
 function say(t, err){ msg.textContent = t || ""; msg.className = err ? "err" : ""; }
@@ -210,23 +216,25 @@ function setupPeer(){
   pc.onconnectionstatechange = function(){
     if (ended) return;
     if (pc.connectionState === "connected")
-      status("Teacher call par hai ✓ Sabaq shuru karen.");
+      status("Teacher call par hai ✓ Safha samne hai, sabaq shuru karen.");
     else if (pc.connectionState === "disconnected" || pc.connectionState === "failed")
       status("Connection kamzor hai… dobara jodne ki koshish ho rahi hai. Kuch networks par call connect nahi hoti, doosra internet try karen.");
   };
 }
 function pickRemote(){
-  /* screen share ho to woh bari screen par, warna teacher ki video */
-  var screenId = room ? fv(room.screenStreamId) : "";
-  var chosen = null;
-  if (screenId && remoteStreams[screenId]) chosen = remoteStreams[screenId];
-  else {
+  /* safha bara, teacher ki video chhoti window me (awaz usi se) */
+  var pageId = room ? (fv(room.pageStreamId) || fv(room.screenStreamId)) : "";
+  var camId = room ? fv(room.camStreamId) : "";
+  var page = pageId && remoteStreams[pageId] ? remoteStreams[pageId] : null;
+  var cam = camId && remoteStreams[camId] ? remoteStreams[camId] : null;
+  if (!page || !cam){
     for (var id in remoteStreams){
-      if (id !== screenId){ chosen = remoteStreams[id]; break; }
+      if (!page && id !== camId) page = remoteStreams[id];
+      else if (!cam && id !== pageId) cam = remoteStreams[id];
     }
-    if (!chosen) for (var id2 in remoteStreams){ chosen = remoteStreams[id2]; break; }
   }
-  if (chosen && $("remote").srcObject !== chosen) $("remote").srcObject = chosen;
+  if (page && $("remote").srcObject !== page) $("remote").srcObject = page;
+  if (cam && $("teacherCam").srcObject !== cam) $("teacherCam").srcObject = cam;
 }
 function poll(){
   if (ended) return;
