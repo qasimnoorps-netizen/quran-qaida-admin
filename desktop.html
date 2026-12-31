@@ -7309,7 +7309,10 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
   $("reportSheet").addEventListener("click", function(e){
     if (e.target === $("reportSheet")) closeReport();
   });
-  /* ================= Video Call — SIMPLE (v5.13) =================
+  /* ================= Video Call — SIMPLE (v5.15) =================
+     v5.15: call screen par sirf floating gol icon (mic/camera/end),
+     koi patti/likhai nahi. Connecting tez: media+room parallel,
+     ek hi PATCH me room+offer, 300ms poll jab tak jud na jaye.
      Teacher student banaye to calling link KHUD ban jata hai.
      Student link browser me khol kar join karta hai, app/login nahi.
      Teacher sirf "📹 Video Call" dabaye: student ki aakhri parhai
@@ -7456,49 +7459,69 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
     });
   }
 
-  /* ---------- teacher call bar: safha samne, sirf 3 button ---------- */
+  /* ---------- teacher call: sirf floating gol icon, koi patti nahi ---------- */
   function callUiEl(){
     var el = $("callUi");
     if (el) return el;
+    if (!$("callUiCss")){
+      var stl = document.createElement("style");
+      stl.id = "callUiCss";
+      stl.textContent =
+        "#callUi{position:fixed;inset:0;z-index:1300;pointer-events:none;display:none}" +
+        "#callUi .cvid{position:absolute;left:10px;object-fit:cover;border-radius:14px;" +
+        "background:#123;box-shadow:0 6px 22px rgba(0,0,0,.45)}" +
+        "#callRemote{top:10px;width:76px;height:100px;border:2px solid #fff}" +
+        "#callLocal{top:118px;width:54px;height:72px;border:2px solid #ffe9a8}" +
+        "#callStatus{position:absolute;top:12px;left:50%;transform:translateX(-50%);" +
+        "max-width:72vw;background:rgba(6,35,30,.88);color:#fff;font-weight:800;" +
+        "font-size:14px;line-height:1.35;padding:8px 14px;border-radius:999px;" +
+        "text-align:center;display:none}" +
+        "#callRecDot{position:absolute;top:14px;right:14px;color:#ff4d4d;" +
+        "font-size:16px;line-height:1;text-shadow:0 1px 6px rgba(0,0,0,.7);display:none}" +
+        "#callIcons{position:absolute;right:12px;top:50%;transform:translateY(-50%);" +
+        "display:flex;flex-direction:column;gap:14px;pointer-events:auto}" +
+        "#callIcons button{position:relative;width:56px;height:56px;border-radius:50%;" +
+        "border:2px solid rgba(255,255,255,.85);background:rgba(6,35,30,.82);" +
+        "font-size:25px;line-height:1;padding:0;cursor:pointer;" +
+        "box-shadow:0 6px 22px rgba(0,0,0,.45);-webkit-tap-highlight-color:transparent}" +
+        "#callIcons button.off{background:rgba(201,42,42,.92)}" +
+        "#callIcons button.off::after{content:'';position:absolute;left:8px;right:8px;" +
+        "top:50%;height:3px;background:#fff;border-radius:2px;transform:rotate(-38deg)}" +
+        "#callEnd{background:rgba(201,42,42,.95)!important}";
+      document.head.appendChild(stl);
+    }
     el = document.createElement("div");
     el.id = "callUi";
-    el.style.cssText = "position:fixed;left:8px;right:8px;bottom:8px;z-index:1300;" +
-      "background:rgba(6,35,30,.94);border-radius:18px;padding:10px;display:none;" +
-      "align-items:center;gap:10px;box-shadow:0 10px 34px rgba(0,0,0,.4)";
     el.innerHTML =
-      '<video id="callRemote" autoplay playsinline style="width:84px;height:108px;' +
-      'object-fit:cover;border-radius:12px;border:2px solid #fff;background:#123;flex:none"></video>' +
-      '<video id="callLocal" autoplay playsinline muted style="width:52px;height:68px;' +
-      'object-fit:cover;border-radius:10px;border:2px solid #ffe9a8;background:#123;flex:none"></video>' +
-      '<div style="flex:1;min-width:0">' +
-      '<div id="callStatus" style="color:#fff;font-weight:900;font-size:15px;line-height:1.35"></div>' +
-      '<div style="display:flex;gap:8px;align-items:center">' +
-      '<span id="callRecDot" style="display:none;color:#ff6b6b;font-weight:900;font-size:13px">● Recording</span>' +
-      '<span id="callTimer" style="color:#ffe9a8;font-weight:900;font-size:13px"></span></div>' +
-      '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:7px">' +
-      '<button type="button" id="callMute" class="dash-btn small ghost">🎙 Mic Band</button>' +
-      '<button type="button" id="callCam" class="dash-btn small ghost">📷 Camera Band</button>' +
-      '<button type="button" id="callRecToggle" class="dash-btn small ghost">⏹ Recording Band</button>' +
-      '<button type="button" id="callEnd" class="dash-btn small danger">📞 Call Khatam</button>' +
-      '</div></div>';
+      '<video id="callRemote" class="cvid" autoplay playsinline></video>' +
+      '<video id="callLocal" class="cvid" autoplay playsinline muted></video>' +
+      '<div id="callStatus"></div>' +
+      '<span id="callRecDot">●</span>' +
+      '<div id="callIcons">' +
+      '<button type="button" id="callMute" aria-label="Mic band/chalu">🎤</button>' +
+      '<button type="button" id="callCam" aria-label="Camera band/chalu">📹</button>' +
+      '<button type="button" id="callEnd" aria-label="Call khatam">📞</button>' +
+      '</div>';
     document.body.appendChild(el);
     $("callMute").addEventListener("click", function(){
       if (!callState || !callState.local) return;
       var tr = callState.local.getAudioTracks()[0];
-      if (tr){ tr.enabled = !tr.enabled; this.textContent = tr.enabled ? "🎙 Mic Band" : "🎙 Mic On"; }
+      if (tr){ tr.enabled = !tr.enabled; this.classList.toggle("off", !tr.enabled); }
     });
     $("callCam").addEventListener("click", function(){
       if (!callState || !callState.local) return;
       var tr = callState.local.getVideoTracks()[0];
-      if (tr){ tr.enabled = !tr.enabled; this.textContent = tr.enabled ? "📷 Camera Band" : "📷 Camera On"; }
-    });
-    $("callRecToggle").addEventListener("click", function(){
-      if (callState) toggleRecording(callState);
+      if (tr){ tr.enabled = !tr.enabled; this.classList.toggle("off", !tr.enabled); }
     });
     $("callEnd").addEventListener("click", function(){ endTeacherCall(true); });
     return el;
   }
-  function callStatus(t){ var s = $("callStatus"); if (s) s.textContent = t; }
+  function callStatus(t){
+    var s = $("callStatus");
+    if (!s) return;
+    s.textContent = t || "";
+    s.style.display = t ? "block" : "none";
+  }
 
   /* ---------- safha DIRECT bhejna: canvas stream, koi picker nahi ---------- */
   function currentMarks(){
@@ -7597,12 +7620,27 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
   function startTeacherCall(st){
     if (!teacherEmail()){ lockGate("Video call login se khulegi 🔒"); return; }
     if (callState){ toast("Pehle chalti call khatam karen"); return; }
+    /* camera/mic fori mangna shuru — link/room ke sath parallel, serial nahi */
+    var mediaP = (navigator.mediaDevices && navigator.mediaDevices.getUserMedia)
+      ? navigator.mediaDevices.getUserMedia({
+          video:{ facingMode:"user", width:{ ideal:640 }, height:{ ideal:480 },
+                  frameRate:{ ideal:24 } },
+          audio:true })
+      : Promise.reject(new Error("no-media"));
+    mediaP.catch(function(){});
     ensureCallLink(st).then(function(code){
-      if (!code){ toast("Link band hai — Edit me ja kar naya link banayen"); return; }
+      if (!code){
+        mediaP.then(function(m){ m.getTracks().forEach(function(t){ t.stop(); }); })
+          .catch(function(){});
+        toast("Link band hai — Edit me ja kar naya link banayen"); return;
+      }
       /* 1) last sabak khud kholo */
       openStudent(st);
       var ui = callUiEl();
-      ui.style.display = "flex";
+      ui.style.display = "block";
+      var mb = $("callMute"), cb = $("callCam");
+      if (mb) mb.classList.remove("off");
+      if (cb) cb.classList.remove("off");
       callStatus(st.name + " ko call ho rahi hai…");
       var cs = callState = {
         st:st, code:code, pc:null, local:null, pageStream:null,
@@ -7613,11 +7651,11 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
       };
       /* 2) safha direct stream tayyar (koi button/picker nahi) */
       makePageStream(cs);
-      var mediaP = (navigator.mediaDevices && navigator.mediaDevices.getUserMedia)
-        ? navigator.mediaDevices.getUserMedia({ video:true, audio:true })
-        : Promise.reject(new Error("no-media"));
       mediaP.then(function(stream){
-        if (cs.ended) return;
+        if (cs.ended){
+          stream.getTracks().forEach(function(t){ t.stop(); });
+          return;
+        }
         cs.local = stream;
         $("callLocal").srcObject = stream;
         return setupTeacherPeer(cs);
@@ -7628,14 +7666,20 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
         setTimeout(function(){ endTeacherCall(false); }, 2500);
       });
     }).catch(function(){
+      mediaP.then(function(m){ m.getTracks().forEach(function(t){ t.stop(); }); })
+        .catch(function(){});
       toast("Call shuru nahi hui — internet check karke dobara koshish karen");
     });
   }
 
   function setupTeacherPeer(cs){
-    var pc = cs.pc = window.__tpc = new RTCPeerConnection({ iceServers:[
-      { urls:"stun:stun.l.google.com:19302" },
-      { urls:"stun:stun1.l.google.com:19302" } ] });
+    var pc = cs.pc = window.__tpc = new RTCPeerConnection({
+      iceServers:[
+        { urls:"stun:stun.l.google.com:19302" },
+        { urls:"stun:stun1.l.google.com:19302" },
+        { urls:"stun:stun2.l.google.com:19302" } ],
+      bundlePolicy:"max-bundle", rtcpMuxPolicy:"require",
+      iceCandidatePoolSize:4 });
     cs.local.getTracks().forEach(function(t){ pc.addTrack(t, cs.local); });
     if (cs.pageStream)
       cs.pageStream.getVideoTracks().forEach(function(t){
@@ -7652,121 +7696,130 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
       if (e.streams && e.streams[0]){
         cs.remoteStream = e.streams[0];
         $("callRemote").srcObject = e.streams[0];
-        if (cs.connectedAt) startRecording(cs);
+        if (cs.connectedAt) setTimeout(function(){ startRecording(cs); }, 0);
       }
     };
     pc.onconnectionstatechange = function(){
       if (cs.ended) return;
       if (pc.connectionState === "connected"){
         if (!cs.connectedAt) cs.connectedAt = Date.now();
-        callStatus(cs.st.name + " call par hai ✓ safha direct ja raha hai");
-        /* call judte hi recording KHUD start (v5.14) */
-        startRecording(cs);
+        callStatus("");
+        /* call judte hi recording KHUD start, connect ko roke baghair */
+        setTimeout(function(){ startRecording(cs); }, 0);
       } else if (pc.connectionState === "disconnected" || pc.connectionState === "failed"){
         callStatus("Connection kamzor hai… dobara jodne ki koshish ho rahi hai.");
+        try { if (pc.restartIce) pc.restartIce(); } catch(e){}
       }
     };
-    return ensureRoom(cs.st, cs.code)
-    .then(function(){ return clearCands(cs, "tcands"); })
-    .then(function(){ return clearCands(cs, "scands"); })
-    .then(function(){
-      return fsPatch(["callRooms", cs.code], {
-        active:{ booleanValue:true },
-        status:{ stringValue:"teacher-waiting" },
-        session:{ stringValue:cs.session },
-        teacherPresent:{ booleanValue:true },
-        teacherSeenAt:{ timestampValue:nowIso() },
-        studentPresent:{ booleanValue:false },
-        recording:{ booleanValue:false },
-        answerSdp:{ stringValue:"" },
-        pageStreamId:{ stringValue:cs.pageStream ? cs.pageStream.id : "" },
-        camStreamId:{ stringValue:cs.local ? cs.local.id : "" },
-        screenStreamId:{ stringValue:"" },
-        updatedAt:{ timestampValue:nowIso() } });
+    /* offer bana kar room + offer EK hi PATCH me — serial round-trip khatam */
+    cs.offerSeq++;
+    var seq = cs.offerSeq;
+    return pc.createOffer().then(function(offer){
+      return pc.setLocalDescription(offer).then(function(){ return offer; });
+    }).then(function(offer){
+      var fields = roomFields(cs.st, true);
+      fields.status = { stringValue:"teacher-waiting" };
+      fields.session = { stringValue:cs.session };
+      fields.teacherPresent = { booleanValue:true };
+      fields.teacherSeenAt = { timestampValue:nowIso() };
+      fields.recording = { booleanValue:false };
+      fields.offerSdp = { stringValue:offer.sdp };
+      fields.offerSeq = { integerValue:String(seq) };
+      fields.answerSdp = { stringValue:"" };
+      fields.pageStreamId = { stringValue:cs.pageStream ? cs.pageStream.id : "" };
+      fields.camStreamId = { stringValue:cs.local ? cs.local.id : "" };
+      fields.screenStreamId = { stringValue:"" };
+      fields.updatedAt = { timestampValue:nowIso() };
+      return fsPatch(["callRooms", cs.code], fields);
     }).then(function(r){
       if (r.code < 200 || r.code >= 300) throw new Error("room " + r.code);
-      return sendTeacherOffer(cs);
-    }).then(function(){
-      callStatus(cs.st.name + " ke join ka intezar hai — Link Bhejen se link bhej den.");
-      cs.pollTimer = setInterval(function(){ pollTeacherRoom(cs); }, 1800);
+      callStatus(cs.st.name + " ke join ka intezar hai…");
+      /* purane candidates background me saaf, connect ko nahi rokte
+         (session check waise bhi purane candidates ko rok deta hai) */
+      clearCands(cs, "tcands"); clearCands(cs, "scands");
+      scheduleTeacherPoll(cs, 0);
       cs.heartTimer = setInterval(function(){
         if (cs.ended) return;
         fsPatch(["callRooms", cs.code], {
           teacherPresent:{ booleanValue:true },
           teacherSeenAt:{ timestampValue:nowIso() } }).catch(function(){});
-        if (cs.connectedAt)
-          $("callTimer").textContent = "⏱ " + fmtClock(Date.now() - cs.connectedAt);
-      }, 4000);
+      }, 5000);
     }).catch(function(){
       callStatus("Call shuru nahi hui. Internet check karke dobara koshish karen.");
       setTimeout(function(){ endTeacherCall(false); }, 2500);
     });
   }
-  function sendTeacherOffer(cs){
-    cs.offerSeq++;
-    var seq = cs.offerSeq;
-    return cs.pc.createOffer().then(function(offer){
-      return cs.pc.setLocalDescription(offer).then(function(){ return offer; });
-    }).then(function(offer){
-      return fsPatch(["callRooms", cs.code], {
-        offerSdp:{ stringValue:offer.sdp },
-        offerSeq:{ integerValue:String(seq) },
-        session:{ stringValue:cs.session },
-        updatedAt:{ timestampValue:nowIso() } });
-    });
+  /* judne tak 300ms poll (tez), judne ke baad 2s (sirf end dekhna) */
+  function scheduleTeacherPoll(cs, delay){
+    clearTimeout(cs.pollTimer);
+    cs.pollTimer = setTimeout(function(){
+      if (cs.ended) return;
+      Promise.resolve(pollTeacherRoom(cs)).catch(function(){}).then(function(){
+        if (cs.ended) return;
+        var fast = !cs.pc || !cs.pc.remoteDescription;
+        scheduleTeacherPoll(cs, fast ? 300 : 2000);
+      });
+    }, delay);
   }
   function clearCands(cs, sub){
     return fsFetch("GET", ["callRooms", cs.code, sub], "?pageSize=100").then(function(r){
       var docs = (r.json && r.json.documents) || [];
-      var chain = Promise.resolve();
-      docs.forEach(function(d){
-        chain = chain.then(function(){
-          return fsFetch("DELETE", ["callRooms", cs.code, sub, docIdOf(d.name)], "")
-            .catch(function(){});
-        });
-      });
-      return chain;
+      /* sirf purane session ke candidates saaf — is call ke taza nahi */
+      return Promise.all(docs.filter(function(d){
+        return fvStr((d.fields || {}).session) !== cs.session;
+      }).map(function(d){
+        return fsFetch("DELETE", ["callRooms", cs.code, sub, docIdOf(d.name)], "")
+          .catch(function(){});
+      }));
     }).catch(function(){});
   }
   function pollTeacherRoom(cs){
-    if (cs.ended) return;
-    fsFetch("GET", ["callRooms", cs.code], "").then(function(r){
-      if (cs.ended || r.code !== 200) return null;
-      var f = r.json.fields || {};
-      if (fvStr(f.session) !== cs.session) return null;
-      if (fvStr(f.status) === "ended-by-student"){
-        callStatus(cs.st.name + " ne call khatam kar di");
-        setTimeout(function(){ endTeacherCall(false); }, 1200);
-        return null;
+    if (cs.ended) return Promise.resolve();
+    /* room aur student candidates ek sath (parallel), serial nahi */
+    return Promise.all([
+      fsFetch("GET", ["callRooms", cs.code], ""),
+      fsFetch("GET", ["callRooms", cs.code, "scands"], "?pageSize=100")
+    ]).then(function(res){
+      var r = res[0], cr = res[1];
+      if (cs.ended) return;
+      if (r.code === 200){
+        var f = r.json.fields || {};
+        if (fvStr(f.session) === cs.session){
+          if (fvStr(f.status) === "ended-by-student"){
+            callStatus(cs.st.name + " ne call khatam kar di");
+            setTimeout(function(){ endTeacherCall(false); }, 1200);
+            return;
+          }
+          var ans = fvStr(f.answerSdp);
+          var ansSeq = fvInt(f.answerSeq);
+          if (ans && ansSeq === cs.offerSeq &&
+              cs.pc.signalingState === "have-local-offer"){
+            if (!cs.connectedAt) cs.connectedAt = Date.now();
+            callStatus("");
+            cs.pc.setRemoteDescription({ type:"answer", sdp:ans }).then(function(){
+              var q = cs.pendingCands; cs.pendingCands = [];
+              q.forEach(function(c){ cs.pc.addIceCandidate(c).catch(function(){}); });
+              setTimeout(function(){ startRecording(cs); }, 0);
+            }).catch(function(){});
+          } else if (fvBool(f.studentPresent) && !cs.connectedAt){
+            callStatus(cs.st.name + " join ho raha hai…");
+          }
+        }
       }
-      var ans = fvStr(f.answerSdp);
-      var ansSeq = fvInt(f.answerSeq);
-      if (ans && ansSeq === cs.offerSeq && cs.pc.signalingState === "have-local-offer"){
-        /* student jud gaya — recording KHUD start */
-        if (!cs.connectedAt) cs.connectedAt = Date.now();
-        startRecording(cs);
-        cs.pc.setRemoteDescription({ type:"answer", sdp:ans }).then(function(){
-          var q = cs.pendingCands; cs.pendingCands = [];
-          q.forEach(function(c){ cs.pc.addIceCandidate(c).catch(function(){}); });
-        }).catch(function(){});
+      if (cr.code === 200){
+        ((cr.json && cr.json.documents) || []).forEach(function(d){
+          var id = docIdOf(d.name);
+          if (cs.seenCands[id]) return;
+          var cf = d.fields || {};
+          if (fvStr(cf.session) !== cs.session) return;
+          cs.seenCands[id] = true;
+          try {
+            var cand = JSON.parse(fvStr(cf.cand));
+            if (cs.pc.remoteDescription) cs.pc.addIceCandidate(cand).catch(function(){});
+            else cs.pendingCands.push(cand);
+          } catch(e){}
+        });
       }
-      if (fvBool(f.studentPresent) && !cs.connectedAt)
-        callStatus(cs.st.name + " join ho raha hai…");
-      return fsFetch("GET", ["callRooms", cs.code, "scands"], "?pageSize=100");
-    }).then(function(r){
-      if (!r || cs.ended || r.code !== 200) return;
-      ((r.json && r.json.documents) || []).forEach(function(d){
-        var id = docIdOf(d.name);
-        if (cs.seenCands[id]) return;
-        cs.seenCands[id] = true;
-        var f = d.fields || {};
-        if (fvStr(f.session) !== cs.session) return;
-        try {
-          var cand = JSON.parse(fvStr(f.cand));
-          if (cs.pc.remoteDescription) cs.pc.addIceCandidate(cand).catch(function(){});
-          else cs.pendingCands.push(cand);
-        } catch(e){}
-      });
     }).catch(function(){});
   }
   function endTeacherCall(notify){
@@ -7776,7 +7829,7 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
       return;
     }
     cs.ended = true;
-    clearInterval(cs.pollTimer); clearInterval(cs.heartTimer);
+    clearTimeout(cs.pollTimer); clearInterval(cs.heartTimer);
     /* recording khud save ho jayegi (band ki hui ho to nahi) */
     var recDone = stopRecording(cs, false);
     clearInterval(cs.pageTimer);
@@ -7824,7 +7877,8 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
       } catch(e){}
     }
   });
-/* ================= Auto Video Recording (v5.14) =================
+
+  /* ================= Auto Video Recording (v5.15) =================
      Call judte hi recording KHUD start ho jati hai — teacher ko button
      nahi dabana padta. Recording me kitab ka safha highlight samet,
      teacher/student ki chhoti video window aur dono ki awaz hoti hai.
@@ -8018,27 +8072,16 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
     /* upar chhoti patti: student naam + Recording nishan */
     ctx.fillStyle = "rgba(6,35,30,.88)";
     ctx.fillRect(0, 0, W, 46);
-    ctx.fillStyle = "#ff4d4d";
-    ctx.beginPath(); ctx.arc(26, 23, 9, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = "#ffffff";
     ctx.font = "bold 24px sans-serif";
     ctx.textAlign = "left";
-    ctx.fillText("Recording · " + cs.st.name, 46, 32);
+    ctx.fillText(cs.st.name, 20, 32);
     rec.drawTimer = setTimeout(function(){ recDrawLoop(cs); }, 200);
   }
   function recUiSync(cs){
-    var dot = $("callRecDot"), btn = $("callRecToggle");
+    var dot = $("callRecDot");
     var on = !!(cs && cs.rec && !cs.rec.stopped);
-    if (dot){
-      dot.style.display = on ? "" : "none";
-      dot.textContent = "● Recording";
-    }
-    if (btn) btn.textContent = on ? "⏹ Recording Band" : "⏺ Recording On";
-  }
-  function recRoomFlag(cs, on){
-    fsPatch(["callRooms", cs.code], {
-      recording:{ booleanValue:!!on },
-      updatedAt:{ timestampValue:nowIso() } }).catch(function(){});
+    if (dot) dot.style.display = on ? "block" : "none";
   }
   /* call judte hi KHUD start — teacher ko kuch nahi dabana */
   function startRecording(cs){
@@ -8099,9 +8142,8 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
       };
       recDrawLoop(cs);
       mr.start(1000);
-      callStatus(cs.st.name + " call par hai ✓ safha direct ja raha hai");
+      callStatus("");
       recUiSync(cs);
-      recRoomFlag(cs, true);
     } catch(e){
       cs.rec = null;
       recUiSync(cs);
@@ -8115,7 +8157,6 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
     rec.discard = !!discard;
     clearTimeout(rec.drawTimer);
     recUiSync(cs);
-    recRoomFlag(cs, false);
     return new Promise(function(res){
       var done = function(){
         try { if (rec.audioCtx) rec.audioCtx.close(); } catch(e){}
@@ -8149,23 +8190,6 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
         else done();
       } catch(e){ done(); }
     });
-  }
-  function toggleRecording(cs){
-    if (!cs) return;
-    if (cs.rec && !cs.rec.stopped){
-      /* band karne par ye class save nahi hogi */
-      cs.recOn = false;
-      stopRecording(cs, true).then(function(){
-        cs.rec = null;
-        recUiSync(cs);
-        toast("Recording band kar di — ye class save nahi hogi");
-      });
-    } else {
-      cs.recOn = true;
-      cs.rec = null;
-      startRecording(cs);
-      if (cs.rec) toast("Recording shuru ho gayi ●");
-    }
   }
 
   /* ---------- Recordings list (Dashboard, saaf simple) ---------- */

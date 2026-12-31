@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Video Call — Quran Qaida Highlight</title>
+<link rel="preconnect" href="https://firestore.googleapis.com" crossorigin>
 <meta name="description" content="Teacher ke sath video call join karen. App ya login zaroori nahi, sirf link kholen.">
 <style>
   *{box-sizing:border-box}
@@ -24,16 +25,21 @@
   #call{display:none;position:fixed;inset:0;background:#06231e;flex-direction:column;z-index:10}
   #stage{position:relative;flex:1;min-height:0;background:#000}
   #remote{width:100%;height:100%;object-fit:contain;background:#fff}
-  #teacherCam{position:absolute;left:12px;bottom:12px;width:24%;max-width:180px;aspect-ratio:3/4;object-fit:cover;border-radius:14px;border:2px solid #ffe9a8;background:#123}
-  #local{position:absolute;right:12px;bottom:12px;width:24%;max-width:180px;aspect-ratio:3/4;object-fit:cover;border-radius:14px;border:2px solid #fff;background:#123}
-  #status{position:absolute;top:12px;left:12px;right:12px;color:#fff;font-weight:900;font-size:16px;text-shadow:0 2px 8px #000;line-height:1.45}
-  #bar{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;padding:12px;background:#07332e}
-  #bar button{background:#fff;color:#0b463f;border:2px solid #0b6b4f}
-  #end{background:#c92a2a!important;color:#fff!important;border-color:#c92a2a!important}
-  #recBadge{position:absolute;top:52px;left:12px;background:rgba(6,35,30,.9);color:#ff6b6b;
-    font-weight:900;font-size:14px;padding:7px 12px;border-radius:999px;display:none}
-  .recnote{margin-top:12px;background:#fff3f3;border:2px solid #f3c2c2;color:#8a2b23;
-    font-weight:800;font-size:14px;line-height:1.55;border-radius:14px;padding:11px 13px;text-align:center}
+  #teacherCam{position:absolute;left:10px;bottom:10px;width:21%;max-width:140px;aspect-ratio:3/4;object-fit:cover;border-radius:14px;border:2px solid #ffe9a8;background:#123;box-shadow:0 6px 22px rgba(0,0,0,.45)}
+  #local{position:absolute;left:10px;top:10px;width:17%;max-width:110px;aspect-ratio:3/4;object-fit:cover;border-radius:14px;border:2px solid #fff;background:#123;box-shadow:0 6px 22px rgba(0,0,0,.45)}
+  #status{position:absolute;top:12px;left:50%;transform:translateX(-50%);max-width:76vw;
+    background:rgba(6,35,30,.88);color:#fff;font-weight:800;font-size:14.5px;line-height:1.4;
+    padding:8px 14px;border-radius:999px;text-align:center;display:none}
+  #icons{position:absolute;right:12px;top:50%;transform:translateY(-50%);
+    display:flex;flex-direction:column;gap:14px;z-index:5}
+  #icons button{position:relative;width:56px;height:56px;min-height:56px;border-radius:50%;
+    border:2px solid rgba(255,255,255,.85);background:rgba(6,35,30,.82);font-size:25px;
+    line-height:1;padding:0;box-shadow:0 6px 22px rgba(0,0,0,.45);
+    -webkit-tap-highlight-color:transparent}
+  #icons button.off{background:rgba(201,42,42,.92)}
+  #icons button.off::after{content:'';position:absolute;left:8px;right:8px;top:50%;
+    height:3px;background:#fff;border-radius:2px;transform:rotate(-38deg)}
+  #end{background:rgba(201,42,42,.95)!important}
 </style>
 </head>
 <body>
@@ -46,8 +52,6 @@
     <input id="name" type="text" autocomplete="name" placeholder="Maslan: Ahmed">
     <button class="join" id="joinBtn" type="button">📹 Call Join Karen</button>
     <div id="msg" aria-live="polite"></div>
-    <div class="recnote">● Ye video call <b>record hoti hai</b> taake teacher baad me
-      sabaq ki recording aap ko bhej sake.</div>
     <div class="note">Join dabayen, camera/mic <b>Allow</b> karen — bas. Teacher ka safha aap ko bara nazar ayega.</div>
   </div>
 </div>
@@ -58,12 +62,11 @@
     <video id="teacherCam" autoplay playsinline></video>
     <video id="local" autoplay playsinline muted></video>
     <div id="status"></div>
-    <div id="recBadge">● Recording ho rahi hai</div>
-  </div>
-  <div id="bar">
-    <button type="button" id="mute">🎙 Mic Band</button>
-    <button type="button" id="cam">📷 Camera Band</button>
-    <button type="button" id="end">📞 Call Khatam</button>
+    <div id="icons">
+      <button type="button" id="mute" aria-label="Mic band/chalu">🎤</button>
+      <button type="button" id="cam" aria-label="Camera band/chalu">📹</button>
+      <button type="button" id="end" aria-label="Call khatam">📞</button>
+    </div>
   </div>
 </div>
 
@@ -81,7 +84,7 @@ if (!code){
 var $ = function(id){ return document.getElementById(id); };
 var msg = $("msg");
 function say(t, err){ msg.textContent = t || ""; msg.className = err ? "err" : ""; }
-function status(t){ $("status").textContent = t; }
+function status(t){ var el=$("status"); el.textContent=t||""; el.style.display=t?"block":"none"; }
 function fv(f){ return f && typeof f.stringValue === "string" ? f.stringValue : ""; }
 function fvB(f){ return !!(f && f.booleanValue === true); }
 function fvI(f){ return f && f.integerValue !== undefined ? parseInt(f.integerValue,10)||0 : 0; }
@@ -106,7 +109,7 @@ function patch(fields){
   }).join("&");
   return fs("PATCH", roomPath() + "?" + mask, { fields:fields });
 }
-var room = null;
+var room = null, roomLoadedAt = 0;
 function loadRoom(){
   if (!code || code.length < 20){
     say("Ye link theek nahi hai. Teacher se sahi calling link mangen.", true);
@@ -123,7 +126,7 @@ function loadRoom(){
       say("Link check nahi hua (code " + r.code + "). Internet check karke page dobara kholen.", true);
       return null;
     }
-    room = r.json.fields || {};
+    room = r.json.fields || {}; roomLoadedAt = Date.now();
     if (!fvB(room.active)){
       say("Ye calling link band kar diya gaya hai. Teacher se naya link mangen.", true);
       $("joinBtn").disabled = true;
@@ -153,60 +156,78 @@ var remoteStreams = {};
 $("joinBtn").addEventListener("click", function(){
   var name = $("name").value.trim();
   if (!name){ say("Pehle apna naam likhen.", true); $("name").focus(); return; }
+  if (!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia)){
+    say("Is browser me video call nahi chalti. Chrome browser me link kholen.", true);
+    return;
+  }
   $("joinBtn").disabled = true;
   say("Call join ho rahi hai… camera/mic ki ijazat den.");
-  loadRoom().then(function(r){
-    if (!r){ $("joinBtn").disabled = false; return null; }
+  /* camera/mic fori, room check ke sath parallel — serial intezar nahi */
+  var mediaP = navigator.mediaDevices.getUserMedia({
+    video:{ facingMode:"user", width:{ ideal:640 }, height:{ ideal:480 },
+            frameRate:{ ideal:24 } },
+    audio:true });
+  mediaP.catch(function(){});
+  var roomP = (room && Date.now() - roomLoadedAt < 30000)
+    ? Promise.resolve(room) : loadRoom();
+  roomP.then(function(r){
+    if (!r){
+      mediaP.then(function(m){ m.getTracks().forEach(function(t){ t.stop(); }); })
+        .catch(function(){});
+      $("joinBtn").disabled = false; return null;
+    }
     /* ek link par ek waqt me ek hi student */
     var seen = room.studentSeenAt && room.studentSeenAt.timestampValue;
     var fresh = seen && (Date.now() - new Date(seen).getTime() < 20000);
     if (fvB(room.studentPresent) && fresh && fv(room.studentSession) !== mySession){
       say("Is link par pehle se koi student call me hai. Thodi dair baad dobara koshish karen ya teacher ko bataen.", true);
+      mediaP.then(function(m){ m.getTracks().forEach(function(t){ t.stop(); }); })
+        .catch(function(){});
       $("joinBtn").disabled = false;
       return null;
     }
-    if (!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia)){
-      say("Is browser me video call nahi chalti. Chrome browser me link kholen.", true);
-      $("joinBtn").disabled = false;
-      return null;
-    }
-    return navigator.mediaDevices.getUserMedia({ video:true, audio:true })
-      .then(function(stream){
-        local = stream;
-        joined = true;
-        $("joinWrap").style.display = "none";
-        $("call").style.display = "flex";
-        $("local").srcObject = local;
-        status("Teacher ka intezar karen…");
-        return patch({
-          studentPresent:{ booleanValue:true },
-          studentSession:{ stringValue:mySession },
-          studentDisplayName:{ stringValue:name },
-          studentSeenAt:{ timestampValue:nowIso() },
-          updatedAt:{ timestampValue:nowIso() }
-        });
-      })
-      .then(function(){
-        setupPeer();
-        pollTimer = setInterval(poll, 1800);
-        heartTimer = setInterval(function(){
-          if (ended) return;
-          patch({ studentPresent:{ booleanValue:true },
-                  studentSeenAt:{ timestampValue:nowIso() } }).catch(function(){});
-        }, 4000);
-        poll();
-      });
-  }).catch(function(e){
+    joined = true; ended = false;
+    $("joinWrap").style.display = "none";
+    $("call").style.display = "flex";
+    status("Teacher ka intezar karen…");
+    /* peer + poll fori shuru, media aate hi tracks jud jayenge */
+    setupPeer();
+    schedulePoll(0);
+    heartTimer = setInterval(function(){
+      if (ended) return;
+      patch({ studentPresent:{ booleanValue:true },
+              studentSeenAt:{ timestampValue:nowIso() } }).catch(function(){});
+    }, 5000);
+    patch({
+      studentPresent:{ booleanValue:true },
+      studentSession:{ stringValue:mySession },
+      studentDisplayName:{ stringValue:name },
+      studentSeenAt:{ timestampValue:nowIso() },
+      updatedAt:{ timestampValue:nowIso() }
+    }).catch(function(){});
+    return mediaP.then(function(stream){
+      if (ended){ stream.getTracks().forEach(function(t){ t.stop(); }); return; }
+      local = stream;
+      $("local").srcObject = local;
+      local.getTracks().forEach(function(t){ pc.addTrack(t, local); });
+      /* offer pehle aa gaya tha to ab fori answer */
+      if (pendingOffer) answerOffer(pendingOffer.offer, pendingOffer.seq);
+    });
+  }).catch(function(){
     say("Camera/mic ki ijazat nahi mili. Browser ki ijazat Allow karke dobara Join dabayen.", true);
     $("joinBtn").disabled = false;
+    if (joined) finish("Camera/mic ki ijazat nahi mili. Allow karke dobara Join dabayen.");
   });
 });
 
 function setupPeer(){
-  pc = window.__pc = new RTCPeerConnection({ iceServers:[
-    { urls:"stun:stun.l.google.com:19302" },
-    { urls:"stun:stun1.l.google.com:19302" } ] });
-  local.getTracks().forEach(function(t){ pc.addTrack(t, local); });
+  pc = window.__pc = new RTCPeerConnection({
+    iceServers:[
+      { urls:"stun:stun.l.google.com:19302" },
+      { urls:"stun:stun1.l.google.com:19302" },
+      { urls:"stun:stun2.l.google.com:19302" } ],
+    bundlePolicy:"max-bundle", rtcpMuxPolicy:"require",
+    iceCandidatePoolSize:4 });
   pc.onicecandidate = function(e){
     if (!e.candidate || !room) return;
     fs("POST", roomPath() + "/scands", { fields:{
@@ -223,10 +244,44 @@ function setupPeer(){
   pc.onconnectionstatechange = function(){
     if (ended) return;
     if (pc.connectionState === "connected")
-      status("Teacher call par hai ✓ Safha samne hai, sabaq shuru karen.");
+      status("");
     else if (pc.connectionState === "disconnected" || pc.connectionState === "failed")
-      status("Connection kamzor hai… dobara jodne ki koshish ho rahi hai. Kuch networks par call connect nahi hoti, doosra internet try karen.");
+      status("Connection kamzor hai… dobara jodne ki koshish ho rahi hai.");
   };
+}
+var pendingOffer = null;
+function answerOffer(offer, seq){
+  if (!local){ pendingOffer = { offer:offer, seq:seq }; return Promise.resolve(); }
+  pendingOffer = null;
+  answeredSeq = seq;
+  return pc.setRemoteDescription({ type:"offer", sdp:offer })
+    .then(function(){
+      var q = pendingCands; pendingCands = [];
+      q.forEach(function(c){ pc.addIceCandidate(c).catch(function(){}); });
+    })
+    .then(function(){ return pc.createAnswer(); })
+    .then(function(ans){
+      return pc.setLocalDescription(ans).then(function(){ return ans; });
+    })
+    .then(function(ans){
+      return patch({
+        answerSdp:{ stringValue:ans.sdp },
+        answerSeq:{ integerValue:String(seq) },
+        status:{ stringValue:"in-call" },
+        updatedAt:{ timestampValue:nowIso() } });
+    }).catch(function(){});
+}
+/* judne tak 300ms poll, judne ke baad 2s */
+function schedulePoll(delay){
+  clearTimeout(pollTimer);
+  pollTimer = setTimeout(function(){
+    if (ended) return;
+    Promise.resolve(poll()).catch(function(){}).then(function(){
+      if (ended) return;
+      var fast = !pc || pc.connectionState !== "connected";
+      schedulePoll(fast ? 300 : 2000);
+    });
+  }, delay);
 }
 function pickRemote(){
   /* safha bara, teacher ki video chhoti window me (awaz usi se) */
@@ -244,82 +299,63 @@ function pickRemote(){
   if (cam && $("teacherCam").srcObject !== cam) $("teacherCam").srcObject = cam;
 }
 function poll(){
-  if (ended) return;
-  fs("GET", roomPath()).then(function(r){
-    if (ended) return null;
-    if (r.code === 404){ finish("Ye calling link band kar diya gaya hai."); return null; }
-    if (r.code !== 200) return null;
-    room = r.json.fields || {};
-    if (!fvB(room.active)){ finish("Ye calling link band kar diya gaya hai."); return null; }
-    $("recBadge").style.display = fvB(room.recording) ? "block" : "none";
+  if (ended) return Promise.resolve();
+  return Promise.all([
+    fs("GET", roomPath()),
+    fs("GET", roomPath() + "/tcands?pageSize=100")
+  ]).then(function(res){
+    var r = res[0], cr = res[1];
+    if (ended) return;
+    if (r.code === 404){ finish("Ye calling link band kar diya gaya hai."); return; }
+    if (r.code !== 200) return;
+    room = r.json.fields || {}; roomLoadedAt = Date.now();
+    if (!fvB(room.active)){ finish("Ye calling link band kar diya gaya hai."); return; }
     var st = fv(room.status);
     if (st === "ended" || st === "revoked"){
       finish("Teacher ne call khatam kar di. Shukriya!");
-      return null;
+      return;
     }
     var teacherSeen = room.teacherSeenAt && room.teacherSeenAt.timestampValue;
     var teacherFresh = fvB(room.teacherPresent) && teacherSeen &&
       (Date.now() - new Date(teacherSeen).getTime() < 30000);
     var offer = fv(room.offerSdp), seq = fvI(room.offerSeq);
-    if (!teacherFresh || !offer){
-      if (pc.connectionState !== "connected")
-        status("Teacher ka intezar karen… teacher call shuru karega to aap khud jud jayenge.");
-      return null;
+    if (teacherFresh && offer){
+      pickRemote();
+      if (seq > answeredSeq && pc.signalingState !== "have-remote-offer" &&
+          !(pendingOffer && pendingOffer.seq === seq))
+        answerOffer(offer, seq);
+    } else if (pc.connectionState !== "connected"){
+      status("Teacher ka intezar karen…");
     }
-    pickRemote();
-    if (seq > answeredSeq && pc.signalingState !== "have-remote-offer"){
-      answeredSeq = seq;
-      return pc.setRemoteDescription({ type:"offer", sdp:offer })
-        .then(function(){
-          var q = pendingCands; pendingCands = [];
-          q.forEach(function(c){ pc.addIceCandidate(c).catch(function(){}); });
-        })
-        .then(function(){ return pc.createAnswer(); })
-        .then(function(ans){
-          return pc.setLocalDescription(ans).then(function(){ return ans; });
-        })
-        .then(function(ans){
-          return patch({
-            answerSdp:{ stringValue:ans.sdp },
-            answerSeq:{ integerValue:String(seq) },
-            status:{ stringValue:"in-call" },
-            updatedAt:{ timestampValue:nowIso() } });
-        })
-        .then(function(){ return fetchTeacherCands(); });
+    if (cr.code === 200){
+      ((cr.json && cr.json.documents) || []).forEach(function(d){
+        var id = String(d.name || "").split("/").pop();
+        if (seenCands[id]) return;
+        var f = d.fields || {};
+        if (fv(f.session) !== fv(room.session)) return;
+        seenCands[id] = true;
+        try {
+          var cand = JSON.parse(fv(f.cand));
+          if (pc.remoteDescription) pc.addIceCandidate(cand).catch(function(){});
+          else pendingCands.push(cand);
+        } catch(e){}
+      });
     }
-    return fetchTeacherCands();
-  }).catch(function(){});
-}
-function fetchTeacherCands(){
-  return fs("GET", roomPath() + "/tcands?pageSize=100").then(function(r){
-    if (r.code !== 200) return;
-    ((r.json && r.json.documents) || []).forEach(function(d){
-      var id = String(d.name || "").split("/").pop();
-      if (seenCands[id]) return;
-      seenCands[id] = true;
-      var f = d.fields || {};
-      if (fv(f.session) !== fv(room.session)) return;
-      try {
-        var cand = JSON.parse(fv(f.cand));
-        if (pc.remoteDescription) pc.addIceCandidate(cand).catch(function(){});
-        else pendingCands.push(cand);
-      } catch(e){}
-    });
   }).catch(function(){});
 }
 function finish(text){
   if (ended) return;
   ended = true;
-  clearInterval(pollTimer); clearInterval(heartTimer);
+  clearTimeout(pollTimer); clearInterval(heartTimer);
   if (pc){ try { pc.close(); } catch(e){} }
   if (local) local.getTracks().forEach(function(t){ t.stop(); });
-  $("recBadge").style.display = "none";
   $("call").style.display = "none";
   $("joinWrap").style.display = "";
   $("joinBtn").disabled = false;
   $("joinBtn").textContent = "📹 Dobara Join Karen";
   say(text || "Call khatam ho gayi.");
-  joined = false; answeredSeq = 0; seenCands = {}; pendingCands = []; remoteStreams = {};
+  joined = false; answeredSeq = 0; seenCands = {}; pendingCands = []; remoteStreams = {}; pendingOffer = null; local = null;
+  $("mute").classList.remove("off"); $("cam").classList.remove("off");
 }
 $("end").addEventListener("click", function(){
   patch({ status:{ stringValue:"ended-by-student" },
@@ -330,12 +366,12 @@ $("end").addEventListener("click", function(){
 $("mute").addEventListener("click", function(){
   if (!local) return;
   var t = local.getAudioTracks()[0];
-  if (t){ t.enabled = !t.enabled; this.textContent = t.enabled ? "🎙 Mic Band" : "🎙 Mic On"; }
+  if (t){ t.enabled = !t.enabled; this.classList.toggle("off", !t.enabled); }
 });
 $("cam").addEventListener("click", function(){
   if (!local) return;
   var t = local.getVideoTracks()[0];
-  if (t){ t.enabled = !t.enabled; this.textContent = t.enabled ? "📷 Camera Band" : "📷 Camera On"; }
+  if (t){ t.enabled = !t.enabled; this.classList.toggle("off", !t.enabled); }
 });
 window.addEventListener("pagehide", function(){
   if (joined && !ended){
