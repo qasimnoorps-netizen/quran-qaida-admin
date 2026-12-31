@@ -6,9 +6,9 @@
 <meta name="color-scheme" content="light" />
 <link rel="icon" href="desktop-icon-192.png" />
 <link rel="manifest" href="desktop-manifest.webmanifest" />
-<meta name="description" content="Quran Qaida Highlight desktop version — laptop par highlight karke parhaen. Books, Teacher Dashboard, Poster." />
+<meta name="description" content="ParhaDo desktop version — laptop par highlight karke parhaen. Books, Teacher Dashboard, Poster." />
 <meta name="theme-color" content="#f6f8f6" />
-<title>Quran Qaida Highlight — Desktop</title>
+<title>ParhaDo — Desktop</title>
 <style>
 @font-face{font-family:"Noto Nastaliq Urdu";src:url("desktop-fonts/NotoNastaliqUrdu.ttf") format("truetype");font-weight:400 900;font-display:swap}
 @font-face{font-family:"Scheherazade New";src:url("desktop-fonts/ScheherazadeNew-Regular.ttf") format("truetype");font-weight:400;font-display:swap}
@@ -1186,7 +1186,7 @@
   }
   .lesson-head p{ font-size:14px !important; font-weight:600 !important; }
   .ornament{ font-size:11px; letter-spacing:8px; opacity:.75; margin-top:2px; }
-  .app-name{ font-size:13px !important; letter-spacing:1.6px; text-transform:uppercase; }
+  .app-name{ font-size:15px !important; letter-spacing:.4px; text-transform:none; font-weight:800; }
   /* short tip */
   .tip{
     margin:14px 2px 0; background:#f0f6f1; border:1px solid #dce8de;
@@ -1284,7 +1284,7 @@
   }
 </style>
 <style>
-/* Quran Qaida Highlight — Desktop (laptop) layout. Mobile v5.6 ke upar layer. */
+/* ParhaDo — Desktop (laptop) layout. Mobile v5.6 ke upar layer. */
 #qqSidebar{display:none}
 #qqWelcome{position:fixed;inset:0;z-index:300;background:radial-gradient(900px 500px at 85% -10%,rgba(201,162,39,.28),transparent 60%),linear-gradient(150deg,#07332e,#0b463f 55%,#0e5c46);display:flex;align-items:center;justify-content:center;padding:24px;box-sizing:border-box}
 #qqWelcome[hidden]{display:none!important}
@@ -1355,7 +1355,7 @@
     Menu
   </button>
   <div class="title">
-    <b id="topTitle">Quran Qaida Highlight</b>
+    <b id="topTitle">ParhaDo</b>
     <span id="topSub">Highlight karke parhaen</span>
   </div>
   <button class="icon-btn" id="boardBtn" aria-label="Board ka rang badlen" title="Board: Safed / Sabz / Dark">
@@ -1397,7 +1397,7 @@
 
 <main>
   <div class="lesson-head">
-    <div class="app-name">Quran Qaida Highlight</div>
+    <div class="app-name">ParhaDo</div>
     <div class="urdu urdu-title" id="lessonUrdu"></div>
     <p id="lessonDesc"></p>
     <div class="ornament" aria-hidden="true">✦ ✦ ✦</div>
@@ -1469,7 +1469,7 @@
 <div id="scrim"></div>
 <aside id="drawer" aria-label="Sabaq ki list aur settings">
   <button class="close-x" id="drawerClose" aria-label="Band karen">✕</button>
-  <h3>Quran Qaida Highlight</h3>
+  <h3>ParhaDo</h3>
   <p class="sub">Highlight karke parhaen.</p>
   <button class="wide-btn gold" id="drawerPages" style="margin:0 0 10px">Qaida Safhaat — HD Tasaveer (46 Safhay)</button>
   <button class="wide-btn" id="drawerQuran" style="margin:0 0 10px">Holy Quran — 16 Lines, 30 Paray (559 Safhay)</button>
@@ -1548,7 +1548,7 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script>
-/* Quran Qaida Highlight — Desktop shim.
+/* ParhaDo — Desktop shim.
    Mobile v5.6 ka wohi app code chalta hai; ye file Android bridge
    (window.AndroidAuth) ka desktop badal hai:
    - Asal Firebase Google login + allowedUsers record check (sirf Gmail
@@ -1584,7 +1584,7 @@ welcome.id = "qqWelcome";
 welcome.innerHTML =
  '<div class="qq-w-card">' +
  '<div class="qq-ic">📖</div>' +
- '<h1>Quran Qaida Highlight</h1>' +
+ '<h1>ParhaDo</h1>' +
  '<div class="qq-urdu">نورانی قاعدہ و قرآن مجید</div>' +
  '<p>Laptop / computer ke liye desktop version. Ek option chunen.</p>' +
  '<button type="button" class="qq-free" id="qqFreeBtn">▶ Free Version<small>Noorani Qaida aur pehla poster FREE</small></button>' +
@@ -1633,7 +1633,7 @@ var sidebar = document.createElement("aside");
 sidebar.id = "qqSidebar";
 sidebar.setAttribute("aria-label","Desktop menu");
 sidebar.innerHTML =
- '<div class="qq-logo">📖</div><h2>Quran Qaida<br>Highlight</h2>' +
+ '<div class="qq-logo">📖</div><h2>ParhaDo</h2>' +
  '<div class="qq-sub">Desktop Version<br>Highlight karke parhaen</div>' +
  '<button type="button" class="qq-nav" data-nav="start">🏠 Home</button>' +
  '<button type="button" class="qq-nav" data-nav="home">📚 Books</button>' +
@@ -3149,7 +3149,7 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
   function renderStart(){
     state.tiles = []; state.current = -1;
     sectionsEl.innerHTML = "";
-    $("topTitle").textContent = "Quran Qaida Highlight";
+    $("topTitle").textContent = "ParhaDo";
     $("topSub").textContent = "Books · Dashboard · Poster";
     $("lessonUrdu").textContent = "نورانی قاعدہ و قرآن مجید";
     $("lessonDesc").textContent = "Ek option chunen.";
@@ -5979,7 +5979,7 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
     var blob=new Blob([html],{type:"text/html;charset=utf-8"});
     var a=document.createElement("a");
     a.href=URL.createObjectURL(blob);
-    a.download="quran-qaida-highlight.html";
+    a.download="online-teacher-pro.html";
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(function(){ URL.revokeObjectURL(a.href); }, 4000);
     toast("App ki file download ho gayi — WhatsApp par bhej sakte hain ya hosting par daal sakte hain");

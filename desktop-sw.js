@@ -1,6 +1,6 @@
-/* Quran Qaida Highlight Desktop — service worker.
+/* ParhaDo Desktop — service worker.
    App shell cache; kitab ke safhay mangne par cache (dobara khulne par tez). */
-var CACHE = "qq-desktop-v2";
+var CACHE = "parhado-desktop-v517";
 var SHELL = ["desktop.html","desktop-manifest.webmanifest",
   "desktop-icon-192.png","desktop-icon-512.png"];
 self.addEventListener("install", function(e){

@@ -1,6 +1,6 @@
 {
-  "name": "Quran Qaida Highlight \u2014 Desktop",
-  "short_name": "Qaida Highlight",
+  "name": "ParhaDo \u2014 Desktop",
+  "short_name": "ParhaDo",
   "start_url": "desktop.html",
   "scope": "./",
   "display": "standalone",
