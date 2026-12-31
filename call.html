@@ -30,6 +30,10 @@
   #bar{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;padding:12px;background:#07332e}
   #bar button{background:#fff;color:#0b463f;border:2px solid #0b6b4f}
   #end{background:#c92a2a!important;color:#fff!important;border-color:#c92a2a!important}
+  #recBadge{position:absolute;top:52px;left:12px;background:rgba(6,35,30,.9);color:#ff6b6b;
+    font-weight:900;font-size:14px;padding:7px 12px;border-radius:999px;display:none}
+  .recnote{margin-top:12px;background:#fff3f3;border:2px solid #f3c2c2;color:#8a2b23;
+    font-weight:800;font-size:14px;line-height:1.55;border-radius:14px;padding:11px 13px;text-align:center}
 </style>
 </head>
 <body>
@@ -42,6 +46,8 @@
     <input id="name" type="text" autocomplete="name" placeholder="Maslan: Ahmed">
     <button class="join" id="joinBtn" type="button">📹 Call Join Karen</button>
     <div id="msg" aria-live="polite"></div>
+    <div class="recnote">● Ye video call <b>record hoti hai</b> taake teacher baad me
+      sabaq ki recording aap ko bhej sake.</div>
     <div class="note">Join dabayen, camera/mic <b>Allow</b> karen — bas. Teacher ka safha aap ko bara nazar ayega.</div>
   </div>
 </div>
@@ -52,6 +58,7 @@
     <video id="teacherCam" autoplay playsinline></video>
     <video id="local" autoplay playsinline muted></video>
     <div id="status"></div>
+    <div id="recBadge">● Recording ho rahi hai</div>
   </div>
   <div id="bar">
     <button type="button" id="mute">🎙 Mic Band</button>
@@ -244,6 +251,7 @@ function poll(){
     if (r.code !== 200) return null;
     room = r.json.fields || {};
     if (!fvB(room.active)){ finish("Ye calling link band kar diya gaya hai."); return null; }
+    $("recBadge").style.display = fvB(room.recording) ? "block" : "none";
     var st = fv(room.status);
     if (st === "ended" || st === "revoked"){
       finish("Teacher ne call khatam kar di. Shukriya!");
@@ -305,6 +313,7 @@ function finish(text){
   clearInterval(pollTimer); clearInterval(heartTimer);
   if (pc){ try { pc.close(); } catch(e){} }
   if (local) local.getTracks().forEach(function(t){ t.stop(); });
+  $("recBadge").style.display = "none";
   $("call").style.display = "none";
   $("joinWrap").style.display = "";
   $("joinBtn").disabled = false;

@@ -2335,6 +2335,178 @@ function driveRestoreDesktop(){
   });
 }
 
+/* ---------- Recordings: teacher ki apni Drive (appDataFolder) ----------
+   Call recording pehle isi laptop par IndexedDB me save hoti hai, phir
+   background me teacher ki Drive me upload. Screen kabhi nahi badalti.
+   Doosre teacher ko kuch nazar nahi aata — har recording owner email se
+   bandhi hai aur Drive bhi teacher ki apni hai. */
+function recIdbOpen(){
+  return new Promise(function(res,rej){
+    var rq=indexedDB.open("qq-recordings-v1",1);
+    rq.onupgradeneeded=function(){ rq.result.createObjectStore("recs",{keyPath:"id"}); };
+    rq.onsuccess=function(){ res(rq.result); };
+    rq.onerror=function(){ rej(rq.error); };
+  });
+}
+function recIdbAll(){
+  return recIdbOpen().then(function(db){
+    return new Promise(function(res,rej){
+      var rq=db.transaction("recs","readonly").objectStore("recs").getAll();
+      rq.onsuccess=function(){ res(rq.result||[]); };
+      rq.onerror=function(){ rej(rq.error); };
+    });
+  });
+}
+function recIdbPut(rec){
+  return recIdbOpen().then(function(db){
+    return new Promise(function(res,rej){
+      var tx=db.transaction("recs","readwrite");
+      tx.objectStore("recs").put(rec);
+      tx.oncomplete=function(){ res(); };
+      tx.onerror=function(){ rej(tx.error); };
+    });
+  });
+}
+function recIdbGet(id){
+  return recIdbOpen().then(function(db){
+    return new Promise(function(res,rej){
+      var rq=db.transaction("recs","readonly").objectStore("recs").get(id);
+      rq.onsuccess=function(){ res(rq.result||null); };
+      rq.onerror=function(){ rej(rq.error); };
+    });
+  });
+}
+function recStatusMsg(msg){ if(window.__recStatus) window.__recStatus(msg); }
+function recUpdated(){ if(window.__recUpdated) window.__recUpdated(); }
+function recDriveName(rec){ return "qqrec-"+rec.id+"."+(rec.ext||"webm"); }
+function recUploadOne(rec){
+  var boundary="qqrecboundary"+Date.now();
+  var meta=JSON.stringify({name:recDriveName(rec),parents:["appDataFolder"],
+    appProperties:{recId:rec.id,
+      studentName:encodeURIComponent(rec.studentName||""),
+      studentId:String(rec.studentId||""),
+      startedAt:String(rec.startedAt||""),
+      durationSec:String(rec.durationSec||0),
+      size:String(rec.size||0), mime:String(rec.mime||""),
+      ext:String(rec.ext||"webm"),
+      fileName:encodeURIComponent(rec.fileName||"")}});
+  var body=new Blob(["--"+boundary+"\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n"+
+    meta+"\r\n--"+boundary+"\r\nContent-Type: "+(rec.mime||"video/webm")+"\r\n\r\n",
+    rec.blob,"\r\n--"+boundary+"--"],
+    {type:"multipart/related; boundary="+boundary});
+  return driveFetch("https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart",
+    {method:"POST",body:body}).then(function(r){
+      if(!r.ok) throw new Error("drive"+r.status);
+      return r.json();
+    }).then(function(j){
+      rec.uploaded=true; rec.driveId=j.id||"";
+      return recIdbPut(rec);
+    });
+}
+function recListDriveMerge(){
+  var q=encodeURIComponent("name contains 'qqrec-'");
+  return driveFetch("https://www.googleapis.com/drive/v3/files?spaces=appDataFolder&q="+q+
+    "&fields=files(id,name,size,appProperties)&pageSize=200")
+  .then(function(r){ if(!r.ok) throw new Error("drive"+r.status); return r.json(); })
+  .then(function(j){
+    return recIdbAll().then(function(local){
+      var byId={}; local.forEach(function(r){ byId[r.id]=r; });
+      var chain=Promise.resolve();
+      (j.files||[]).forEach(function(f){
+        var p=f.appProperties||{};
+        var id=p.recId || f.name.replace("qqrec-","").replace(/\.[^.]+$/,"");
+        if(!/^[A-Za-z0-9_-]+$/.test(id)) return;
+        var cur=byId[id];
+        if(cur && cur.owner===verifiedEmail){
+          if(!cur.uploaded || cur.driveId!==f.id){
+            cur.uploaded=true; cur.driveId=f.id;
+            chain=chain.then(function(){ return recIdbPut(cur); });
+          }
+          return;
+        }
+        if(cur) return; /* doosre teacher ki local recording, haath na lagao */
+        var meta={id:id,owner:verifiedEmail,
+          studentId:p.studentId||"",
+          studentName:decodeURIComponent(p.studentName||"Student"),
+          startedAt:p.startedAt||"",endedAt:"",
+          durationSec:parseInt(p.durationSec,10)||0,
+          size:parseInt(p.size,10)||parseInt(f.size,10)||0,
+          mime:p.mime||"video/webm",ext:p.ext||"webm",
+          fileName:decodeURIComponent(p.fileName||""),
+          uploaded:true,driveId:f.id,blob:null};
+        chain=chain.then(function(){ return recIdbPut(meta); });
+      });
+      return chain;
+    });
+  });
+}
+var recSyncBusy=false;
+function recSyncDesktop(interactive){
+  if(!verifiedEmail || recSyncBusy) return Promise.resolve();
+  recSyncBusy=true;
+  return ensureDriveToken(interactive).then(function(){
+    return recListDriveMerge();
+  }).then(function(){
+    return recIdbAll();
+  }).then(function(all){
+    var mine=all.filter(function(r){
+      return r.owner===verifiedEmail && !r.uploaded && r.blob;
+    });
+    var chain=Promise.resolve(), done=0;
+    mine.forEach(function(rec){
+      chain=chain.then(function(){
+        return recUploadOne(rec).then(function(){ done++; });
+      });
+    });
+    return chain.then(function(){
+      if(done>0) recStatusMsg("Recording Drive par save ho gayi ✓");
+      else if(interactive) recStatusMsg("Recordings taza hain ✓");
+      recUpdated();
+    });
+  }).catch(function(){
+    if(interactive)
+      recStatusMsg("Drive se rabta nahi hua — Google ijazat/internet check karen. Recording is laptop par mehfooz hai, baad me khud upload ho jayegi.");
+    recUpdated();
+  }).then(function(){ recSyncBusy=false; });
+}
+function recFetchDesktop(id, driveId){
+  ensureDriveToken(true).then(function(){
+    if(driveId) return driveId;
+    return recIdbGet(id).then(function(rec){
+      if(rec && rec.driveId) return rec.driveId;
+      throw new Error("no-drive-id");
+    });
+  }).then(function(fid){
+    return driveFetch("https://www.googleapis.com/drive/v3/files/"+fid+"?alt=media");
+  }).then(function(r){
+    if(!r.ok) throw new Error("drive"+r.status);
+    return r.blob();
+  }).then(function(blob){
+    return recIdbGet(id).then(function(rec){
+      if(!rec) throw new Error("no-meta");
+      rec.blob=blob; rec.size=blob.size; rec.uploaded=true;
+      return recIdbPut(rec);
+    });
+  }).then(function(){
+    if(window.__recReady) window.__recReady(id);
+    recUpdated();
+  }).catch(function(){
+    recStatusMsg("Recording Drive se nahi aayi — internet/ijazat check karen.");
+  });
+}
+function recDeleteDriveDesktop(id, driveId){
+  ensureDriveToken(false).then(function(){
+    if(driveId) return driveId;
+    var q=encodeURIComponent("name='qqrec-"+id+".mp4' or name='qqrec-"+id+".webm'");
+    return driveFetch("https://www.googleapis.com/drive/v3/files?spaces=appDataFolder&q="+q+"&fields=files(id)")
+      .then(function(r){ return r.ok?r.json():{files:[]}; })
+      .then(function(j){ return j.files&&j.files[0]?j.files[0].id:""; });
+  }).then(function(fid){
+    if(!fid) return;
+    return driveFetch("https://www.googleapis.com/drive/v3/files/"+fid,{method:"DELETE"});
+  }).catch(function(){});
+}
+
 /* ---------- AndroidAuth bridge ka desktop badal ---------- */
 window.AndroidAuth = {
   email:function(){ return verifiedEmail; },
@@ -2458,7 +2630,11 @@ window.AndroidAuth = {
       }
     }catch(e){}
     return window.AndroidAuth.savePosterPng(dataUrl);
-  }
+  },
+  /* Recordings (v5.14): Drive upload/list/download background me */
+  recSync:function(interactive){ recSyncDesktop(!!interactive); },
+  recFetch:function(id,driveId){ recFetchDesktop(id,driveId); },
+  recDeleteDrive:function(id,driveId){ recDeleteDriveDesktop(id,driveId); }
 };
 
 loadMyBooksCache();
@@ -6269,7 +6445,8 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
         ["🎓", "Mere Students", "Kitab aakhri safhay se khulegi"],
         ["＋", "Naya Student Add Karen", "Naam, kitab aur safha save karen"],
         ["⬆", "Book Upload Karen", "Apni PDF kitab add karen"],
-        ["📊", "Student Report", "Roz ka waqt aur safha"]
+        ["📊", "Student Report", "Roz ka waqt aur safha"],
+        ["🎬", "Recordings", "Video call ki recording khud save"]
       ];
       var grid = document.createElement("div"); grid.className = "start-grid";
       feats.forEach(function(f){
@@ -6334,6 +6511,7 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
 
     sectionsEl.appendChild(buildAddForm());
     sectionsEl.appendChild(buildMyBooks());
+    sectionsEl.appendChild(buildRecordings());
 
     var search = document.createElement("input");
     search.className = "dash-search"; search.id = "dashSearch";
@@ -7294,10 +7472,13 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
       'object-fit:cover;border-radius:10px;border:2px solid #ffe9a8;background:#123;flex:none"></video>' +
       '<div style="flex:1;min-width:0">' +
       '<div id="callStatus" style="color:#fff;font-weight:900;font-size:15px;line-height:1.35"></div>' +
-      '<div id="callTimer" style="color:#ffe9a8;font-weight:900;font-size:13px"></div>' +
+      '<div style="display:flex;gap:8px;align-items:center">' +
+      '<span id="callRecDot" style="display:none;color:#ff6b6b;font-weight:900;font-size:13px">● Recording</span>' +
+      '<span id="callTimer" style="color:#ffe9a8;font-weight:900;font-size:13px"></span></div>' +
       '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:7px">' +
       '<button type="button" id="callMute" class="dash-btn small ghost">🎙 Mic Band</button>' +
       '<button type="button" id="callCam" class="dash-btn small ghost">📷 Camera Band</button>' +
+      '<button type="button" id="callRecToggle" class="dash-btn small ghost">⏹ Recording Band</button>' +
       '<button type="button" id="callEnd" class="dash-btn small danger">📞 Call Khatam</button>' +
       '</div></div>';
     document.body.appendChild(el);
@@ -7310,6 +7491,9 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
       if (!callState || !callState.local) return;
       var tr = callState.local.getVideoTracks()[0];
       if (tr){ tr.enabled = !tr.enabled; this.textContent = tr.enabled ? "📷 Camera Band" : "📷 Camera On"; }
+    });
+    $("callRecToggle").addEventListener("click", function(){
+      if (callState) toggleRecording(callState);
     });
     $("callEnd").addEventListener("click", function(){ endTeacherCall(true); });
     return el;
@@ -7424,7 +7608,8 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
         st:st, code:code, pc:null, local:null, pageStream:null,
         session:Date.now() + "-" + Math.floor(Math.random() * 1e9),
         offerSeq:0, seenCands:{}, pendingCands:[], pollTimer:null,
-        heartTimer:null, pageTimer:null, connectedAt:0, ended:false
+        heartTimer:null, pageTimer:null, connectedAt:0, ended:false,
+        remoteStream:null, rec:null, recOn:true
       };
       /* 2) safha direct stream tayyar (koi button/picker nahi) */
       makePageStream(cs);
@@ -7464,13 +7649,19 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
         createdAt:{ timestampValue:nowIso() } } }).catch(function(){});
     };
     pc.ontrack = function(e){
-      if (e.streams && e.streams[0]) $("callRemote").srcObject = e.streams[0];
+      if (e.streams && e.streams[0]){
+        cs.remoteStream = e.streams[0];
+        $("callRemote").srcObject = e.streams[0];
+        if (cs.connectedAt) startRecording(cs);
+      }
     };
     pc.onconnectionstatechange = function(){
       if (cs.ended) return;
       if (pc.connectionState === "connected"){
         if (!cs.connectedAt) cs.connectedAt = Date.now();
         callStatus(cs.st.name + " call par hai ✓ safha direct ja raha hai");
+        /* call judte hi recording KHUD start (v5.14) */
+        startRecording(cs);
       } else if (pc.connectionState === "disconnected" || pc.connectionState === "failed"){
         callStatus("Connection kamzor hai… dobara jodne ki koshish ho rahi hai.");
       }
@@ -7486,6 +7677,7 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
         teacherPresent:{ booleanValue:true },
         teacherSeenAt:{ timestampValue:nowIso() },
         studentPresent:{ booleanValue:false },
+        recording:{ booleanValue:false },
         answerSdp:{ stringValue:"" },
         pageStreamId:{ stringValue:cs.pageStream ? cs.pageStream.id : "" },
         camStreamId:{ stringValue:cs.local ? cs.local.id : "" },
@@ -7550,6 +7742,9 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
       var ans = fvStr(f.answerSdp);
       var ansSeq = fvInt(f.answerSeq);
       if (ans && ansSeq === cs.offerSeq && cs.pc.signalingState === "have-local-offer"){
+        /* student jud gaya — recording KHUD start */
+        if (!cs.connectedAt) cs.connectedAt = Date.now();
+        startRecording(cs);
         cs.pc.setRemoteDescription({ type:"answer", sdp:ans }).then(function(){
           var q = cs.pendingCands; cs.pendingCands = [];
           q.forEach(function(c){ cs.pc.addIceCandidate(c).catch(function(){}); });
@@ -7582,6 +7777,8 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
     }
     cs.ended = true;
     clearInterval(cs.pollTimer); clearInterval(cs.heartTimer);
+    /* recording khud save ho jayegi (band ki hui ho to nahi) */
+    var recDone = stopRecording(cs, false);
     clearInterval(cs.pageTimer);
     if (cs.connectedAt){
       var sec = Math.round((Date.now() - cs.connectedAt) / 1000);
@@ -7597,6 +7794,7 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
     if (notify){
       fsPatch(["callRooms", cs.code], {
         status:{ stringValue:"ended" },
+        recording:{ booleanValue:false },
         teacherPresent:{ booleanValue:false },
         offerSdp:{ stringValue:"" }, answerSdp:{ stringValue:"" },
         pageStreamId:{ stringValue:"" }, camStreamId:{ stringValue:"" },
@@ -7626,6 +7824,519 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
       } catch(e){}
     }
   });
+/* ================= Auto Video Recording (v5.14) =================
+     Call judte hi recording KHUD start ho jati hai — teacher ko button
+     nahi dabana padta. Recording me kitab ka safha highlight samet,
+     teacher/student ki chhoti video window aur dono ki awaz hoti hai.
+     Call khatam hote hi recording khud save ho jati hai: pehle isi
+     device par (zaya kabhi nahi), phir background me teacher ki apni
+     Google Drive (app folder) me upload — screen change kiye baghair.
+     Har recording alag log entry hai: student, tareekh, waqt, duration.
+     Teacher Dashboard -> Recordings se kabhi bhi download/share/delete.
+     Sirf wohi teacher apni recordings dekhta hai, admin ko bhi nahi. */
+  var REC_DB = "qq-recordings-v1";
+  function recNative(){
+    return !!(window.AndroidAuth && window.AndroidAuth.recSaveChunk);
+  }
+  function recIdNew(){
+    return "r" + Date.now().toString(36) +
+      Math.floor(Math.random() * 1e9).toString(36);
+  }
+  function recFmtSize(n){
+    n = Number(n) || 0;
+    if (n >= 1048576) return (n / 1048576).toFixed(1) + " MB";
+    if (n >= 1024) return Math.round(n / 1024) + " KB";
+    return n + " B";
+  }
+  function recFmtDur(sec){
+    sec = Math.max(0, Math.round(Number(sec) || 0));
+    var m = Math.floor(sec / 60), s = sec % 60;
+    if (m >= 60) return Math.floor(m / 60) + " ghanta " + (m % 60) + " min";
+    return m + " min " + (s < 10 ? "0" : "") + s + " sec";
+  }
+  function recFmtWhen(iso){
+    try {
+      var d = new Date(iso);
+      return d.toLocaleDateString("en-GB",
+        { day:"numeric", month:"short", year:"numeric" }) + " · " +
+        d.toLocaleTimeString("en-US", { hour:"numeric", minute:"2-digit" });
+    } catch(e){ return String(iso || ""); }
+  }
+  function recFileName(meta){
+    var d = new Date(meta.startedAt || Date.now());
+    var pad = function(n){ return (n < 10 ? "0" : "") + n; };
+    var nm = String(meta.studentName || "Student")
+      .replace(/[^\w\- ]+/g, "").trim().replace(/\s+/g, "-") || "Student";
+    return "Sabaq-" + nm + "-" + d.getFullYear() + pad(d.getMonth() + 1) +
+      pad(d.getDate()) + "-" + pad(d.getHours()) + pad(d.getMinutes()) +
+      "." + (meta.ext || "webm");
+  }
+
+  /* ---------- local store: desktop IndexedDB, mobile native file ---------- */
+  function recIdb(){
+    return new Promise(function(res, rej){
+      if (!window.indexedDB){ rej(new Error("no-idb")); return; }
+      var rq = indexedDB.open(REC_DB, 1);
+      rq.onupgradeneeded = function(){
+        rq.result.createObjectStore("recs", { keyPath:"id" });
+      };
+      rq.onsuccess = function(){ res(rq.result); };
+      rq.onerror = function(){ rej(rq.error); };
+    });
+  }
+  function recIdbTx(mode, fn){
+    return recIdb().then(function(db){
+      return new Promise(function(res, rej){
+        var tx = db.transaction("recs", mode);
+        var rq = fn(tx.objectStore("recs"));
+        tx.oncomplete = function(){ res(rq && rq.result); };
+        tx.onerror = function(){ rej(tx.error); };
+        tx.onabort = function(){ rej(tx.error); };
+      });
+    });
+  }
+  function recLocalList(){
+    var email = teacherEmail();
+    if (recNative()){
+      try {
+        var arr = JSON.parse(window.AndroidAuth.recList() || "[]");
+        return Promise.resolve(Array.isArray(arr) ? arr : []);
+      } catch(e){ return Promise.resolve([]); }
+    }
+    return recIdbTx("readonly", function(st){ return st.getAll(); })
+      .then(function(all){
+        return (all || []).filter(function(r){ return r.owner === email; })
+          .map(function(r){
+            var m = Object.assign({}, r);
+            m.hasLocal = !!r.blob;
+            delete m.blob;
+            return m;
+          });
+      }).catch(function(){ return []; });
+  }
+  function recLocalGet(id){
+    return recIdbTx("readonly", function(st){ return st.get(id); });
+  }
+  function recSaveLocal(meta, blob){
+    if (recNative()){
+      /* mobile: file native folder me chunks me, phir Drive upload khud */
+      return blob.arrayBuffer().then(function(buf){
+        var bytes = new Uint8Array(buf);
+        var CH = 192 * 1024;
+        for (var i = 0; i < bytes.length; i += CH){
+          var part = bytes.subarray(i, Math.min(bytes.length, i + CH));
+          var bin = "";
+          for (var j = 0; j < part.length; j += 8192)
+            bin += String.fromCharCode.apply(null, part.subarray(j, j + 8192));
+          window.AndroidAuth.recSaveChunk(meta.id, btoa(bin), i === 0);
+        }
+        window.AndroidAuth.recSaveDone(meta.id, JSON.stringify(meta));
+        return meta;
+      });
+    }
+    var rec = Object.assign({}, meta, { blob:blob });
+    return recIdbTx("readwrite", function(st){ return st.put(rec); })
+      .then(function(){ return meta; });
+  }
+  function recDeleteLocal(id){
+    if (recNative()){
+      try { window.AndroidAuth.recDelete(id); } catch(e){}
+      return Promise.resolve();
+    }
+    return recIdbTx("readwrite", function(st){ return st.delete(id); })
+      .catch(function(){});
+  }
+  /* Drive upload/list/download bridge (desktop shim ya mobile native) */
+  function recSyncDrive(interactive){
+    try {
+      if (window.AndroidAuth && window.AndroidAuth.recSync)
+        window.AndroidAuth.recSync(!!interactive);
+    } catch(e){}
+  }
+  window.__recUpdated = function(){
+    if (state.view === "dashboard") renderRecordingsList();
+  };
+  window.__recStatus = function(msg){
+    var el = $("recStatus");
+    if (el) el.textContent = msg || "";
+    if (msg && msg.indexOf("✓") >= 0) toast(msg);
+  };
+
+  /* ---------- recording banana: safha + video window + dono awaz ---------- */
+  function recPickMime(){
+    var cands = [
+      "video/mp4;codecs=avc1.640028,mp4a.40.2",
+      "video/mp4;codecs=avc1,mp4a.40.2",
+      "video/webm;codecs=vp9,opus",
+      "video/webm;codecs=vp8,opus",
+      "video/webm"
+    ];
+    if (!window.MediaRecorder) return "";
+    for (var i = 0; i < cands.length; i++){
+      try {
+        if (MediaRecorder.isTypeSupported(cands[i])) return cands[i];
+      } catch(e){}
+    }
+    return "";
+  }
+  function recDrawLoop(cs){
+    var rec = cs.rec;
+    if (!rec || rec.stopped) return;
+    var ctx = rec.canvas.getContext("2d");
+    var W = rec.canvas.width, H = rec.canvas.height;
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, W, H);
+    if (cs.pageCanvas){
+      /* safha poora, nisbat barqarar */
+      var pw = cs.pageCanvas.width, ph = cs.pageCanvas.height;
+      var scale = Math.min(W / pw, H / ph);
+      var dw = pw * scale, dh = ph * scale;
+      ctx.drawImage(cs.pageCanvas, (W - dw) / 2, (H - dh) / 2, dw, dh);
+    }
+    /* teacher + student chhoti video window neeche */
+    var pip = function(video, x){
+      if (!video || video.readyState < 2 || !video.videoWidth) return;
+      var w = 132, h = 176, y = H - h - 14;
+      ctx.save();
+      ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(x, y, w, h, 14);
+      else ctx.rect(x, y, w, h);
+      ctx.clip();
+      var vw = video.videoWidth, vh = video.videoHeight;
+      var s = Math.max(w / vw, h / vh);
+      ctx.drawImage(video, x + (w - vw * s) / 2, y + (h - vh * s) / 2,
+        vw * s, vh * s);
+      ctx.restore();
+      ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 3;
+      ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(x, y, w, h, 14);
+      else ctx.rect(x, y, w, h);
+      ctx.stroke();
+    };
+    pip($("callLocal"), 14);
+    pip($("callRemote"), W - 132 - 14);
+    /* upar chhoti patti: student naam + Recording nishan */
+    ctx.fillStyle = "rgba(6,35,30,.88)";
+    ctx.fillRect(0, 0, W, 46);
+    ctx.fillStyle = "#ff4d4d";
+    ctx.beginPath(); ctx.arc(26, 23, 9, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "#ffffff";
+    ctx.font = "bold 24px sans-serif";
+    ctx.textAlign = "left";
+    ctx.fillText("Recording · " + cs.st.name, 46, 32);
+    rec.drawTimer = setTimeout(function(){ recDrawLoop(cs); }, 200);
+  }
+  function recUiSync(cs){
+    var dot = $("callRecDot"), btn = $("callRecToggle");
+    var on = !!(cs && cs.rec && !cs.rec.stopped);
+    if (dot){
+      dot.style.display = on ? "" : "none";
+      dot.textContent = "● Recording";
+    }
+    if (btn) btn.textContent = on ? "⏹ Recording Band" : "⏺ Recording On";
+  }
+  function recRoomFlag(cs, on){
+    fsPatch(["callRooms", cs.code], {
+      recording:{ booleanValue:!!on },
+      updatedAt:{ timestampValue:nowIso() } }).catch(function(){});
+  }
+  /* call judte hi KHUD start — teacher ko kuch nahi dabana */
+  function startRecording(cs){
+    if (!cs || cs.ended || cs.recOn === false) return;
+    if (cs.rec && !cs.rec.stopped){
+      /* student ki awaz baad me aayi ho to recording me jod do */
+      if (cs.rec.audioCtx && cs.rec.audioDest && cs.remoteStream &&
+          !cs.rec.remoteAdded){
+        try {
+          cs.rec.audioCtx.createMediaStreamSource(cs.remoteStream)
+            .connect(cs.rec.audioDest);
+          cs.rec.remoteAdded = true;
+        } catch(e){}
+      }
+      return;
+    }
+    if (!window.MediaRecorder || !cs.pageCanvas) return;
+    try {
+      var canvas = document.createElement("canvas");
+      canvas.width = 720; canvas.height = 1280;
+      var rec = cs.rec = {
+        id:recIdNew(), canvas:canvas, chunks:[], stopped:false,
+        discard:false, startedAt:new Date().toISOString(),
+        startedMs:Date.now(), mime:recPickMime(), mr:null,
+        audioCtx:null, drawTimer:null
+      };
+      var tracks = [];
+      var vStream = canvas.captureStream(8);
+      vStream.getVideoTracks().forEach(function(t){ tracks.push(t); });
+      /* dono ki awaz ek sath */
+      var audioOk = false;
+      try {
+        var AC = window.AudioContext || window.webkitAudioContext;
+        if (AC){
+          rec.audioCtx = new AC();
+          var dest = rec.audioCtx.createMediaStreamDestination();
+          rec.audioDest = dest;
+          var addAudio = function(stream){
+            if (!stream || !stream.getAudioTracks().length) return;
+            var src = rec.audioCtx.createMediaStreamSource(stream);
+            src.connect(dest);
+            audioOk = true;
+          };
+          addAudio(cs.local);
+          if (cs.remoteStream){ addAudio(cs.remoteStream); rec.remoteAdded = true; }
+          dest.stream.getAudioTracks().forEach(function(t){ tracks.push(t); });
+        }
+      } catch(e){}
+      if (!audioOk && cs.local)
+        cs.local.getAudioTracks().forEach(function(t){ tracks.push(t); });
+      var stream = new MediaStream(tracks);
+      var opts = { videoBitsPerSecond:350000, audioBitsPerSecond:48000 };
+      if (rec.mime) opts.mimeType = rec.mime;
+      var mr = rec.mr = new MediaRecorder(stream, opts);
+      rec.mime = mr.mimeType || rec.mime || "video/webm";
+      mr.ondataavailable = function(e){
+        if (e.data && e.data.size) rec.chunks.push(e.data);
+      };
+      recDrawLoop(cs);
+      mr.start(1000);
+      callStatus(cs.st.name + " call par hai ✓ safha direct ja raha hai");
+      recUiSync(cs);
+      recRoomFlag(cs, true);
+    } catch(e){
+      cs.rec = null;
+      recUiSync(cs);
+    }
+  }
+  /* call khatam / band karne par: file save ya discard */
+  function stopRecording(cs, discard){
+    var rec = cs && cs.rec;
+    if (!rec || rec.stopped) return Promise.resolve(null);
+    rec.stopped = true;
+    rec.discard = !!discard;
+    clearTimeout(rec.drawTimer);
+    recUiSync(cs);
+    recRoomFlag(cs, false);
+    return new Promise(function(res){
+      var done = function(){
+        try { if (rec.audioCtx) rec.audioCtx.close(); } catch(e){}
+        if (rec.discard || !rec.chunks.length){ res(null); return; }
+        var blob = new Blob(rec.chunks, { type:rec.mime });
+        var ext = /mp4/i.test(rec.mime) ? "mp4" : "webm";
+        var meta = {
+          id:rec.id, owner:teacherEmail(),
+          studentId:cs.st.id, studentName:cs.st.name,
+          startedAt:rec.startedAt, endedAt:new Date().toISOString(),
+          durationSec:Math.round((Date.now() - rec.startedMs) / 1000),
+          size:blob.size, mime:rec.mime, ext:ext,
+          uploaded:false, driveId:""
+        };
+        meta.fileName = recFileName(meta);
+        recSaveLocal(meta, blob).then(function(){
+          toast("Recording save ho gayi ✓ " + cs.st.name + " · " +
+            recFmtDur(meta.durationSec));
+          /* background me teacher ki Drive me upload, screen nahi badlegi */
+          recSyncDrive(false);
+          if (state.view === "dashboard") renderRecordingsList();
+          res(meta);
+        }).catch(function(){
+          toast("Recording save nahi ho saki — device me jagah check karen");
+          res(null);
+        });
+      };
+      try {
+        rec.mr.onstop = done;
+        if (rec.mr.state !== "inactive") rec.mr.stop();
+        else done();
+      } catch(e){ done(); }
+    });
+  }
+  function toggleRecording(cs){
+    if (!cs) return;
+    if (cs.rec && !cs.rec.stopped){
+      /* band karne par ye class save nahi hogi */
+      cs.recOn = false;
+      stopRecording(cs, true).then(function(){
+        cs.rec = null;
+        recUiSync(cs);
+        toast("Recording band kar di — ye class save nahi hogi");
+      });
+    } else {
+      cs.recOn = true;
+      cs.rec = null;
+      startRecording(cs);
+      if (cs.rec) toast("Recording shuru ho gayi ●");
+    }
+  }
+
+  /* ---------- Recordings list (Dashboard, saaf simple) ---------- */
+  var recListCache = [];
+  function buildRecordings(){
+    var wrap = document.createElement("div");
+    wrap.className = "dash-section";
+    wrap.id = "recSection";
+    wrap.style.cssText = "margin-top:18px";
+    var head = document.createElement("div");
+    head.style.cssText = "display:flex;align-items:center;gap:10px;flex-wrap:wrap";
+    var h = document.createElement("h3");
+    h.style.cssText = "margin:0;font-size:20px;flex:1";
+    h.textContent = "🎬 Recordings";
+    var syncB = document.createElement("button");
+    syncB.type = "button"; syncB.className = "dash-btn small ghost";
+    syncB.textContent = "↻ Drive se Taza Karen";
+    syncB.addEventListener("click", function(){
+      /* ye teacher ka apna click hai — pehli dafa Drive ijazat yahin milegi */
+      recSyncDrive(true);
+      setTimeout(renderRecordingsList, 1500);
+    });
+    head.appendChild(h); head.appendChild(syncB);
+    wrap.appendChild(head);
+    var note = document.createElement("div");
+    note.className = "hint";
+    note.textContent = "Video call judte hi recording khud ho jati hai aur " +
+      "aap ki apni Google Drive me save hoti hai. Yahan se kabhi bhi " +
+      "download karke student ko bhej sakte hain.";
+    wrap.appendChild(note);
+    var status = document.createElement("div");
+    status.id = "recStatus"; status.className = "hint";
+    wrap.appendChild(status);
+    var list = document.createElement("div");
+    list.id = "recList";
+    wrap.appendChild(list);
+    setTimeout(function(){
+      renderRecordingsList();
+      recSyncDrive(false); /* background, screen nahi badlegi */
+    }, 0);
+    return wrap;
+  }
+  function renderRecordingsList(){
+    var list = $("recList");
+    if (!list || !teacherEmail()) return;
+    recLocalList().then(function(rows){
+      rows.sort(function(a, b){
+        return String(b.startedAt).localeCompare(String(a.startedAt));
+      });
+      recListCache = rows;
+      list.innerHTML = "";
+      if (!rows.length){
+        var empty = document.createElement("div");
+        empty.className = "dash-msg";
+        empty.textContent = "Abhi koi recording nahi hai. Video call par " +
+          "sabaq parhayen — recording khud yahan aa jayegi.";
+        list.appendChild(empty);
+        return;
+      }
+      rows.forEach(function(r){
+        var row = document.createElement("div");
+        row.className = "student-card";
+        row.style.cssText = "display:flex;align-items:center;gap:12px;" +
+          "padding:12px 14px;margin-top:10px;flex-wrap:wrap";
+        var ava = document.createElement("div");
+        ava.className = "student-ava";
+        ava.textContent = "🎬";
+        var tx = document.createElement("div");
+        tx.style.cssText = "flex:1;min-width:180px";
+        var b = document.createElement("b");
+        b.style.cssText = "font-size:17px;display:block";
+        b.textContent = r.studentName || "Student";
+        var sm = document.createElement("span");
+        sm.style.cssText = "color:#60756a;font-weight:700;font-size:13.5px";
+        sm.textContent = recFmtWhen(r.startedAt) + " · " +
+          recFmtDur(r.durationSec) + " · " + recFmtSize(r.size) +
+          " · " + String(r.ext || "").toUpperCase() + " · " +
+          (r.uploaded ? "Drive par save ✓" : "Drive upload baqi hai");
+        tx.appendChild(b); tx.appendChild(sm);
+        var acts = document.createElement("div");
+        acts.style.cssText = "display:flex;gap:6px;flex-wrap:wrap";
+        var dl = document.createElement("button");
+        dl.type = "button"; dl.className = "dash-btn small gold";
+        dl.textContent = "⬇ Download";
+        dl.addEventListener("click", function(){ recDownload(r); });
+        var sh = document.createElement("button");
+        sh.type = "button"; sh.className = "dash-btn small ghost";
+        sh.textContent = "↗ Bhejen";
+        sh.addEventListener("click", function(){ recShare(r); });
+        var del = document.createElement("button");
+        del.type = "button"; del.className = "dash-btn small danger";
+        del.textContent = "🗑 Delete";
+        del.addEventListener("click", function(){
+          askConfirm("Recording delete karen?",
+            (r.studentName || "Student") + " ki " + recFmtWhen(r.startedAt) +
+            " wali recording is device aur Drive dono se hat jayegi.",
+            function(){
+              recDeleteLocal(r.id).then(function(){
+                try {
+                  if (window.AndroidAuth && window.AndroidAuth.recDeleteDrive)
+                    window.AndroidAuth.recDeleteDrive(r.id, r.driveId || "");
+                } catch(e){}
+                toast("Recording delete ho gayi ✓");
+                renderRecordingsList();
+              });
+            });
+        });
+        acts.appendChild(dl); acts.appendChild(sh); acts.appendChild(del);
+        row.appendChild(ava); row.appendChild(tx); row.appendChild(acts);
+        list.appendChild(row);
+      });
+    });
+  }
+  function recBlobFor(r){
+    if (recNative()) return Promise.resolve(null);
+    return recLocalGet(r.id).then(function(rec){
+      if (rec && rec.blob) return rec.blob;
+      /* device par nahi, Drive se lao phir download/share */
+      return new Promise(function(res, rej){
+        window.__recReady = function(id){
+          if (id !== r.id) return;
+          recLocalGet(r.id).then(function(rec2){
+            if (rec2 && rec2.blob) res(rec2.blob);
+            else rej(new Error("fetch"));
+          });
+        };
+        try {
+          if (window.AndroidAuth && window.AndroidAuth.recFetch)
+            window.AndroidAuth.recFetch(r.id, r.driveId || "");
+          else rej(new Error("no-bridge"));
+        } catch(e){ rej(e); }
+        setTimeout(function(){ rej(new Error("timeout")); }, 120000);
+      });
+    });
+  }
+  function recDownload(r){
+    if (recNative()){
+      try { window.AndroidAuth.recDownload(r.id); return; } catch(e){}
+    }
+    toast("Recording download ho rahi hai…");
+    recBlobFor(r).then(function(blob){
+      var url = URL.createObjectURL(blob);
+      var a = document.createElement("a");
+      a.href = url;
+      a.download = r.fileName || recFileName(r);
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(function(){ URL.revokeObjectURL(url); }, 4000);
+      toast("Recording download ho gayi ✓");
+    }).catch(function(){
+      toast("Download nahi hua — internet/Drive ijazat check karke " +
+        "“Drive se Taza Karen” dabayen");
+    });
+  }
+  function recShare(r){
+    if (recNative()){
+      try { window.AndroidAuth.recShare(r.id); return; } catch(e){}
+    }
+    toast("Recording tayyar ho rahi hai…");
+    recBlobFor(r).then(function(blob){
+      var file = new File([blob], r.fileName || recFileName(r),
+        { type:r.mime || blob.type });
+      if (navigator.canShare && navigator.canShare({ files:[file] })){
+        return navigator.share({
+          title:"Sabaq Recording — " + (r.studentName || ""),
+          text:"Assalam-o-Alaikum, aaj ke sabaq ki recording bhej raha hun.",
+          files:[file] });
+      }
+      recDownload(r);
+      toast("Share nahi khula, recording download kar di hai — wahan se bhej den");
+    }).catch(function(){});
+  }
 
 
   /* ================= Admin System (v5.8) =================
