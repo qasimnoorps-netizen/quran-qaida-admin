@@ -7310,7 +7310,7 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
     if (e.target === $("reportSheet")) closeReport();
   });
   /* ================= Video Call — SIMPLE (v5.15) =================
-     v5.15: call screen par sirf floating gol icon (mic/camera/end),
+     v5.16: teen icon chhote safed card me neeche, card move ho sakta hai,
      koi patti/likhai nahi. Connecting tez: media+room parallel,
      ek hi PATCH me room+offer, 300ms poll jab tak jud na jaye.
      Teacher student banaye to calling link KHUD ban jata hai.
@@ -7470,22 +7470,24 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
         "#callUi{position:fixed;inset:0;z-index:1300;pointer-events:none;display:none}" +
         "#callUi .cvid{position:absolute;left:10px;object-fit:cover;border-radius:14px;" +
         "background:#123;box-shadow:0 6px 22px rgba(0,0,0,.45)}" +
-        "#callRemote{top:10px;width:76px;height:100px;border:2px solid #fff}" +
-        "#callLocal{top:118px;width:54px;height:72px;border:2px solid #ffe9a8}" +
+        "#callRemote{top:10px;width:62px;height:82px;border:2px solid #fff}" +
+        "#callLocal{top:100px;width:46px;height:60px;border:2px solid #ffe9a8}" +
         "#callStatus{position:absolute;top:12px;left:50%;transform:translateX(-50%);" +
         "max-width:72vw;background:rgba(6,35,30,.88);color:#fff;font-weight:800;" +
-        "font-size:14px;line-height:1.35;padding:8px 14px;border-radius:999px;" +
+        "font-size:13px;line-height:1.3;padding:6px 12px;border-radius:999px;" +
         "text-align:center;display:none}" +
         "#callRecDot{position:absolute;top:14px;right:14px;color:#ff4d4d;" +
         "font-size:16px;line-height:1;text-shadow:0 1px 6px rgba(0,0,0,.7);display:none}" +
-        "#callIcons{position:absolute;right:12px;top:50%;transform:translateY(-50%);" +
-        "display:flex;flex-direction:column;gap:14px;pointer-events:auto}" +
-        "#callIcons button{position:relative;width:56px;height:56px;border-radius:50%;" +
-        "border:2px solid rgba(255,255,255,.85);background:rgba(6,35,30,.82);" +
-        "font-size:25px;line-height:1;padding:0;cursor:pointer;" +
-        "box-shadow:0 6px 22px rgba(0,0,0,.45);-webkit-tap-highlight-color:transparent}" +
+        "#callIcons{position:absolute;left:50%;bottom:118px;transform:translateX(-50%);" +
+        "display:flex;flex-direction:row;gap:8px;pointer-events:auto;background:#fff;" +
+        "border-radius:999px;padding:6px 10px;box-shadow:0 8px 26px rgba(0,0,0,.35);" +
+        "touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none}" +
+        "#callIcons.dragging{cursor:grabbing}" +
+        "#callIcons button{position:relative;width:40px;height:40px;border-radius:50%;" +
+        "border:0;background:#e9f2ec;font-size:19px;line-height:1;padding:0;cursor:pointer;" +
+        "-webkit-tap-highlight-color:transparent}" +
         "#callIcons button.off{background:rgba(201,42,42,.92)}" +
-        "#callIcons button.off::after{content:'';position:absolute;left:8px;right:8px;" +
+        "#callIcons button.off::after{content:'';position:absolute;left:6px;right:6px;" +
         "top:50%;height:3px;background:#fff;border-radius:2px;transform:rotate(-38deg)}" +
         "#callEnd{background:rgba(201,42,42,.95)!important}";
       document.head.appendChild(stl);
@@ -7514,7 +7516,52 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
       if (tr){ tr.enabled = !tr.enabled; this.classList.toggle("off", !tr.enabled); }
     });
     $("callEnd").addEventListener("click", function(){ endTeacherCall(true); });
+    makeCardDraggable($("callIcons"));
     return el;
+  }
+
+  /* safed card ungli/mouse se move ho, tap aur drag alag rahen */
+  function makeCardDraggable(card){
+    if (!card || card.__drag) return;
+    card.__drag = true;
+    var sx=0, sy=0, ox=0, oy=0, moved=false, down=false;
+    card.addEventListener("pointerdown", function(e){
+      down = true; moved = false;
+      var r = card.getBoundingClientRect();
+      sx = e.clientX; sy = e.clientY; ox = r.left; oy = r.top;
+    });
+    card.addEventListener("pointermove", function(e){
+      if (!down) return;
+      var dx = e.clientX - sx, dy = e.clientY - sy;
+      if (!moved && Math.abs(dx) + Math.abs(dy) < 8) return;
+      if (!moved){ try { card.setPointerCapture(e.pointerId); } catch(err){} }
+      moved = true;
+      card.classList.add("dragging");
+      var w = card.offsetWidth, h = card.offsetHeight;
+      var x = Math.max(4, Math.min(window.innerWidth - w - 4, ox + dx));
+      var y = Math.max(4, Math.min(window.innerHeight - h - 4, oy + dy));
+      card.style.left = x + "px";
+      card.style.top = y + "px";
+      card.style.bottom = "auto";
+      card.style.transform = "none";
+    });
+    function up(){
+      if (!down) return;
+      down = false;
+      card.classList.remove("dragging");
+      if (moved){
+        /* drag ke baad wala click icon ko na dabaye */
+        var block = function(ev){
+          ev.stopPropagation(); ev.preventDefault();
+          card.removeEventListener("click", block, true);
+        };
+        card.addEventListener("click", block, true);
+        setTimeout(function(){ card.removeEventListener("click", block, true); }, 350);
+      }
+      moved = false;
+    }
+    card.addEventListener("pointerup", up);
+    card.addEventListener("pointercancel", up);
   }
   function callStatus(t){
     var s = $("callStatus");
@@ -7878,7 +7925,7 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
     }
   });
 
-  /* ================= Auto Video Recording (v5.15) =================
+  /* ================= Auto Video Recording (v5.16) =================
      Call judte hi recording KHUD start ho jati hai — teacher ko button
      nahi dabana padta. Recording me kitab ka safha highlight samet,
      teacher/student ki chhoti video window aur dono ki awaz hoti hai.
