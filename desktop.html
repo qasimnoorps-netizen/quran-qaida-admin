@@ -1283,6 +1283,36 @@
     .resume-card .go{ display:none; }
   }
 </style>
+
+<style>
+  /* ---------- v5.18: zoom sirf A+ / A- se, manual pinch khatam ----------
+     Safha hamesha darmiyan me FIXED rehta hai, ghaseet kar nahi hilta.
+     Zoom par safha darmiyan se bara hota hai, highlight safhay ke
+     hisaab se % me hai is liye rang kabhi safhay se bahir nahi jata. */
+  body.page-open #sections{ position:relative; }
+  body.page-open.zoomed #stage{ overflow:hidden !important; }
+  body.page-open.zoomed #sections{ align-items:center; }
+  body.page-open.zoomed .page-wrap{
+    position:absolute; left:50%; top:50%;
+    transform:translate(-50%,-50%); margin:0;
+  }
+  /* neeche wali patti me A- / A+ gol button */
+  body.page-open #bottomNav{ gap:10px; }
+  body.page-open #bottomNav .zoom-btn{
+    width:44px; height:44px; min-height:44px; border-radius:50%;
+    background:rgba(255,255,255,.92); color:#0b6b4f;
+    border:2px solid #0b6b4f; font-size:15px; font-weight:900;
+    display:inline-flex; align-items:center; justify-content:center;
+  }
+  body.page-open #bottomNav .zoom-btn:active{ background:#0b6b4f; color:#fff; }
+  body.page-open #bottomNav .zoom-btn:disabled{ opacity:.35; }
+  @media (max-width:380px){
+    body.page-open #bottomNav{ gap:7px; }
+    body.page-open #bottomNav button{ width:40px; height:40px; min-height:40px; }
+    body.page-open #bottomNav .zoom-btn{ width:40px; height:40px; min-height:40px; }
+    body.page-open #bottomNav #bottomClear{ min-width:58px; height:40px; min-height:40px; }
+  }
+</style>
 <style>
 /* ParhaDo — Desktop (laptop) layout. Mobile v5.6 ke upar layer. */
 #qqSidebar{display:none}
@@ -1414,7 +1444,9 @@
 
 <div id="bottomNav" aria-label="Safha badlen">
   <button type="button" id="bottomPrev" aria-label="Pichla safha" title="Pichla safha">◀</button>
+  <button type="button" id="zoomOutBtn" class="zoom-btn" aria-label="Safha chhota karen" title="Safha chhota karen (A−)">A−</button>
   <button type="button" id="bottomClear" aria-label="Highlight clear karen" title="Safhay ki saari highlight clear karen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m7 21-4.3-4.3a2.4 2.4 0 0 1 0-3.4l9.6-9.6a2.4 2.4 0 0 1 3.4 0l5.6 5.6a2.4 2.4 0 0 1 0 3.4L13 21"/><path d="M22 21H7"/><path d="m5 11 9 9"/></svg>Clear</button>
+  <button type="button" id="zoomInBtn" class="zoom-btn" aria-label="Safha bara karen" title="Safha bara karen (A+)">A+</button>
   <button type="button" id="bottomNext" class="next" aria-label="Agla safha" title="Agla safha">▶</button>
 </div>
 
@@ -2964,6 +2996,8 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
     $("sideNext").disabled = !pageOpen() || idx===total-1;
     $("bottomPrev").disabled = !pageOpen() || idx===first;
     $("bottomNext").disabled = !pageOpen() || idx===total-1;
+    $("zoomInBtn").disabled = !pageOpen() || state.zoom >= 3;
+    $("zoomOutBtn").disabled = !pageOpen() || state.zoom <= 1;
   }
   function render(){
     /* v5.11: har render se pehle admin halat taaza check — purana
@@ -4947,7 +4981,7 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
       $("topSub").textContent = "Tap = highlight · kona kheench kar chota/bara";
       $("lessonUrdu").textContent = "نورانی قاعدہ";
       $("lessonDesc").textContent = "";
-      $("lessonTip").innerHTML = "<b>Tip:</b> Tap = highlight (sabz sahi, gulabi ghalti). Kona kheench kar size badlen, <b>Clear</b> se saaf karen. Zoom: <b>A+</b> ya do ungliyan.";
+      $("lessonTip").innerHTML = "<b>Tip:</b> Tap = highlight (sabz sahi, gulabi ghalti). Kona kheench kar size badlen, <b>Clear</b> se saaf karen. Zoom: neeche <b>A+</b> / <b>A−</b> button se.";
       $("lessonTip").style.display = "";
       $("nextItem").textContent = "Agla Safha ▶";
 
@@ -5112,7 +5146,7 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
       $("topSub").textContent = (para ? "Para " + para + " · " : "") + "Tap = highlight · kona kheench kar chota/bara";
       $("lessonUrdu").textContent = cfg.urdu;
       $("lessonDesc").textContent = "";
-      $("lessonTip").innerHTML = "<b>Tip:</b> Tap = highlight (sabz sahi, gulabi ghalti). Kona kheench kar size badlen, <b>Clear</b> se saaf karen. Zoom: <b>A+</b> ya do ungliyan.";
+      $("lessonTip").innerHTML = "<b>Tip:</b> Tap = highlight (sabz sahi, gulabi ghalti). Kona kheench kar size badlen, <b>Clear</b> se saaf karen. Zoom: neeche <b>A+</b> / <b>A−</b> button se.";
       $("lessonTip").style.display = "";
       $("nextItem").textContent = "Agla Safha ▶";
 
@@ -5541,7 +5575,7 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
       if (mode==="pointer") toast("Pointer mode: ungli / mouse ghumayen, gol nishan bache ko dikhega");
       if (mode==="pen") toast("Qalam mode: screen par likhen ya ghaira karen");
       if (mode==="highlight") toast("Highlight mode: tap karen, kona kheench kar highlight chota bara karen");
-      if (mode==="scroll") toast("Scroll mode: image ko mouse / ungli se pakar kar upar neeche ghaseeten");
+      if (mode==="scroll") toast(pageOpen() ? "Safha fixed hai — zoom neeche A+ / A− button se karen" : "Scroll mode: image ko mouse / ungli se pakar kar upar neeche ghaseeten");
     }
     $("pointer").style.display="none";
     requestAnimationFrame(sizeInk);   // Qalam mode par hi canvas banta hai
@@ -5572,7 +5606,7 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
   }
   stage.addEventListener("pointerdown", function(e){
     if (state.mode !== "scroll") return;
-    if (pageOpen() && state.zoom <= 1) return;  // fix safha: scroll nahi hoga
+    if (pageOpen()) return;  // v5.18: khula safha fixed hai, ghaseetna band
     if (e.pointerType === "touch" && !pageOpen()) return;
     stopMomentum();
     scrollDrag = {
@@ -5647,74 +5681,57 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
     document.documentElement.style.setProperty("--ar-size", size+"px");
     requestAnimationFrame(sizeInk);
   }
+  /* v5.18: zoom sirf A+ / A- se. Safha darmiyan me fixed rehta hai,
+     ghaseetna/pinch band hai, is liye highlight rang safhay se bahir
+     nahi jata. A- dabate dabate wapas asal size (100%) aa jata hai. */
+  var ZOOM_MAX = 3;
   function applyZoom(){
+    state.zoom = Math.max(1, Math.min(ZOOM_MAX, state.zoom));
     var wrap = $("pageWrap");
     if (wrap) wrap.style.setProperty("--zoom", state.zoom);
     stage.classList.toggle("zoomed", pageOpen() && state.zoom > 1);
     document.body.classList.toggle("zoomed", pageOpen() && state.zoom > 1);
-    if (state.zoom <= 1){ stage.scrollLeft = 0; stage.scrollTop = 0; }
-    requestAnimationFrame(sizeInk);
+    stage.scrollLeft = 0; stage.scrollTop = 0;
+    var zin = $("zoomInBtn"), zout = $("zoomOutBtn");
+    if (zin) zin.disabled = !pageOpen() || state.zoom >= ZOOM_MAX;
+    if (zout) zout.disabled = !pageOpen() || state.zoom <= 1;
+    requestAnimationFrame(function(){ sizeInk(); redrawInk(); });
   }
+  function zoomStep(dir){
+    if (!pageOpen()) return;
+    state.zoom = Math.round((state.zoom + dir * .25) * 100) / 100;
+    applyZoom();
+  }
+  $("zoomInBtn").addEventListener("click", function(){ zoomStep(1); });
+  $("zoomOutBtn").addEventListener("click", function(){ zoomStep(-1); });
   $("fontUp").addEventListener("click", function(){
-    if (pageOpen()){
-      if (state.zoom<3){ state.zoom = Math.round((state.zoom+.25)*100)/100; applyZoom(); }
-      return;
-    }
+    if (pageOpen()){ zoomStep(1); return; }
     if (state.fontStep<4){ state.fontStep++; applyFont(); }
   });
   $("fontDown").addEventListener("click", function(){
-    if (pageOpen()){
-      if (state.zoom>1){ state.zoom = Math.round((state.zoom-.25)*100)/100; applyZoom(); }
-      return;
-    }
+    if (pageOpen()){ zoomStep(-1); return; }
     if (state.fontStep>-3){ state.fontStep--; applyFont(); }
   });
 
-  /* ---------------- pinch zoom (do ungliyan) ----------------
-     User khud zoom kare tab hi image bari/move hoti hai; zoom 1 par
-     wapas ate hi safha poore page par fix ho jata hai. */
-  var pinchPtrs = {}, pinchStart = null;
-  function pinchDist(){
-    var pts = Object.keys(pinchPtrs).map(function(k){ return pinchPtrs[k]; });
-    if (pts.length < 2) return null;
-    return {
-      d: Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y),
-      cx: (pts[0].x + pts[1].x) / 2, cy: (pts[0].y + pts[1].y) / 2
-    };
-  }
+  /* v5.18: manual pinch zoom KHATAM (Aqib ka faisla).
+     Do ungliyan lag jayen to sirf us touch ko rok dete hain taake
+     galti se highlight na ban jaye — safha bilkul nahi hilta,
+     zoom sirf A+ / A- button se hota hai. */
+  var pinchPtrs = {};
   stage.addEventListener("pointerdown", function(e){
     if (!pageOpen()) return;
-    pinchPtrs[e.pointerId] = { x:e.clientX, y:e.clientY };
-    if (Object.keys(pinchPtrs).length === 2){
-      var pd = pinchDist();
-      pinchStart = { d:pd.d, zoom:state.zoom, cx:pd.cx, cy:pd.cy };
+    pinchPtrs[e.pointerId] = true;
+    if (Object.keys(pinchPtrs).length >= 2){
       state._pinchActive = true;
       e.preventDefault();
     }
   }, true);
-  stage.addEventListener("pointermove", function(e){
-    if (!pinchPtrs[e.pointerId]) return;
-    pinchPtrs[e.pointerId] = { x:e.clientX, y:e.clientY };
-    if (!pinchStart || Object.keys(pinchPtrs).length < 2) return;
-    var pd = pinchDist();
-    if (!pd || !pinchStart.d) return;
-    state.zoom = Math.max(1, Math.min(3, pinchStart.zoom * pd.d / pinchStart.d));
-    applyZoom();
-    stage.scrollLeft -= (pd.cx - pinchStart.cx);
-    stage.scrollTop -= (pd.cy - pinchStart.cy);
-    pinchStart.cx = pd.cx; pinchStart.cy = pd.cy;
-    e.preventDefault(); e.stopPropagation();
-  }, true);
   function pinchEnd(e){
-    var was = !!pinchStart;
     delete pinchPtrs[e.pointerId];
-    if (Object.keys(pinchPtrs).length < 2 && pinchStart){
-      pinchStart = null;
+    if (Object.keys(pinchPtrs).length < 2 && state._pinchActive){
       state._pinchActive = false;
       state._pinchUntil = Date.now() + 350;
-      if (state.zoom < 1.05){ state.zoom = 1; applyZoom(); }
     }
-    if (was){ e.preventDefault(); e.stopPropagation(); }
   }
   stage.addEventListener("pointerup", pinchEnd, true);
   stage.addEventListener("pointercancel", pinchEnd, true);
@@ -5987,6 +6004,39 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
 
   /* ---------------- pen (ink) ---------------- */
   var inkDirty=false;
+  /* v5.18: qalam ki lakeeren safhay ke % me rakhi jati hain, taake
+     A+ / A- zoom par lakeer bhi safhay ke sath sahi jagah par rahe,
+     rang safhay se bahir na jaye. */
+  var inkStrokes = [], inkCur = null;
+  function wrapPct(e){
+    var wrap = $("pageWrap"); if (!wrap) return null;
+    var r = wrap.getBoundingClientRect();
+    if (!r.width || !r.height) return null;
+    return { x:(e.clientX - r.left) / r.width * 100,
+             y:(e.clientY - r.top) / r.height * 100 };
+  }
+  function pctToStage(pt){
+    var wrap = $("pageWrap"); if (!wrap) return null;
+    var wr = wrap.getBoundingClientRect(), sr = stage.getBoundingClientRect();
+    return { x: wr.left - sr.left + stage.scrollLeft + pt.x / 100 * wr.width,
+             y: wr.top - sr.top + stage.scrollTop + pt.y / 100 * wr.height };
+  }
+  function redrawInk(){
+    if (!inkStrokes.length) return;
+    if (!pageOpen() || !$("pageWrap")) return;
+    ctx.clearRect(0, 0, ink.width, ink.height);
+    inkStrokes.forEach(function(st){
+      ctx.strokeStyle = PEN_COLORS[st.c] || PEN_COLORS.yellow;
+      ctx.lineWidth = 7; ctx.globalAlpha = .75;
+      ctx.beginPath();
+      st.pts.forEach(function(pt, i){
+        var q = pctToStage(pt); if (!q) return;
+        if (i === 0) ctx.moveTo(q.x, q.y); else ctx.lineTo(q.x, q.y);
+      });
+      ctx.stroke();
+    });
+    ctx.globalAlpha = 1;
+  }
   function sizeInk(){
     // Qalam sirf khulay safhay / sabaq par, aur sirf Qalam mode me chalta hai —
     // home/gallery par ya aam mode me poori lambi screen jitna canvas banana
@@ -6007,9 +6057,10 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
     ink.width=Math.round(w*dpr); ink.height=Math.round(h*dpr);
     ctx.setTransform(dpr,0,0,dpr,0,0);
     ctx.lineCap="round"; ctx.lineJoin="round";
-    if (prev) ctx.drawImage(prev,0,0,prev.width/dpr,prev.height/dpr);
+    if (inkStrokes.length) redrawInk();
+    else if (prev) ctx.drawImage(prev,0,0,prev.width/dpr,prev.height/dpr);
   }
-  function clearInk(){ inkDirty=false; ctx.clearRect(0,0,ink.width,ink.height); }
+  function clearInk(){ inkDirty=false; inkStrokes=[]; inkCur=null; ctx.clearRect(0,0,ink.width,ink.height); }
   var drawing=false, last=null;
   var PEN_COLORS={yellow:"#e6b800",green:"#2f9e2f",pink:"#e0316b",blue:"#1971c2",orange:"#e8590c"};
   function inkPos(e){
@@ -6019,6 +6070,11 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
   ink.addEventListener("pointerdown", function(e){
     if (state.mode!=="pen") return;
     drawing=true; inkDirty=true; last=inkPos(e);
+    inkCur = null;
+    if (pageOpen()){
+      var pt0 = wrapPct(e);
+      if (pt0){ inkCur = { c:state.color, pts:[pt0] }; inkStrokes.push(inkCur); }
+    }
     ink.setPointerCapture(e.pointerId);
     ctx.strokeStyle=PEN_COLORS[state.color]; ctx.lineWidth=7; ctx.globalAlpha=.75;
     ctx.beginPath(); ctx.moveTo(last.x,last.y); ctx.lineTo(last.x+.1,last.y+.1); ctx.stroke();
@@ -6026,12 +6082,13 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
   });
   ink.addEventListener("pointermove", function(e){
     if (!drawing) return;
+    if (inkCur){ var pt1 = wrapPct(e); if (pt1) inkCur.pts.push(pt1); }
     var p=inkPos(e);
     ctx.beginPath(); ctx.moveTo(last.x,last.y); ctx.lineTo(p.x,p.y); ctx.stroke();
     last=p; e.preventDefault();
   });
   ["pointerup","pointercancel"].forEach(function(ev){
-    ink.addEventListener(ev, function(){ drawing=false; ctx.globalAlpha=1; });
+    ink.addEventListener(ev, function(){ drawing=false; inkCur=null; ctx.globalAlpha=1; });
   });
   var resizeT=null;
   window.addEventListener("resize", function(){
@@ -7626,12 +7683,34 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
     ctx.fillStyle = "#ffffff";
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     if (cs.pageImgOk && cs.pageImg){
-      ctx.drawImage(cs.pageImg, 0, 0, canvas.width, canvas.height);
-      /* highlight bilkul waisi jaisi teacher ne ki */
+      /* v5.18: teacher ne A+ se jitna zoom kiya hai, student ko bhi
+         safhay ka wohi darmiyan wala hissa dikhe. Zoom 100% par poora
+         safha jata hai, pehle ki tarah. */
+      var vx0 = 0, vy0 = 0, vx1 = 100, vy1 = 100;
+      if (wrap){
+        var wr0 = wrap.getBoundingClientRect(), sr0 = stage.getBoundingClientRect();
+        if (wr0.width > 0 && wr0.height > 0){
+          vx0 = Math.max(0, Math.min(100, (sr0.left - wr0.left) / wr0.width * 100));
+          vx1 = Math.max(0, Math.min(100, (sr0.right - wr0.left) / wr0.width * 100));
+          vy0 = Math.max(0, Math.min(100, (sr0.top - wr0.top) / wr0.height * 100));
+          vy1 = Math.max(0, Math.min(100, (sr0.bottom - wr0.top) / wr0.height * 100));
+          if (vx1 - vx0 < 5){ vx0 = 0; vx1 = 100; }
+          if (vy1 - vy0 < 5){ vy0 = 0; vy1 = 100; }
+        }
+      }
+      var iw = cs.pageImg.naturalWidth || canvas.width;
+      var ih = cs.pageImg.naturalHeight || canvas.height;
+      ctx.drawImage(cs.pageImg,
+        vx0 / 100 * iw, vy0 / 100 * ih,
+        (vx1 - vx0) / 100 * iw, (vy1 - vy0) / 100 * ih,
+        0, 0, canvas.width, canvas.height);
+      /* highlight bilkul waisi jaisi teacher ne ki, zoom crop ke hisaab se */
       currentMarks().forEach(function(mk){
         var c = MARK_COLORS[mk.c] || MARK_COLORS.yellow;
-        var x = mk.x / 100 * canvas.width, y = mk.y / 100 * canvas.height;
-        var w = mk.w / 100 * canvas.width, h = mk.h / 100 * canvas.height;
+        var x = (mk.x - vx0) / (vx1 - vx0) * canvas.width;
+        var y = (mk.y - vy0) / (vy1 - vy0) * canvas.height;
+        var w = mk.w / (vx1 - vx0) * canvas.width;
+        var h = mk.h / (vy1 - vy0) * canvas.height;
         ctx.fillStyle = c.bg;
         ctx.strokeStyle = c.bd;
         ctx.lineWidth = 3;
@@ -7647,10 +7726,10 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
           var wr = wrap.getBoundingClientRect();
           var ir = ink.getBoundingClientRect();
           if (wr.width > 0 && ir.width > 0){
-            var sx = (wr.left - ir.left) / ir.width * ink.width;
-            var sy = (wr.top - ir.top) / ir.height * ink.height;
-            var sw = wr.width / ir.width * ink.width;
-            var sh = wr.height / ir.height * ink.height;
+            var sx = (wr.left + vx0 / 100 * wr.width - ir.left) / ir.width * ink.width;
+            var sy = (wr.top + vy0 / 100 * wr.height - ir.top) / ir.height * ink.height;
+            var sw = (vx1 - vx0) / 100 * wr.width / ir.width * ink.width;
+            var sh = (vy1 - vy0) / 100 * wr.height / ir.height * ink.height;
             ctx.drawImage(ink, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
           }
         } catch(e){}
