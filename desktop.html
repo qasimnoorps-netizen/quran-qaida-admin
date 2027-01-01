@@ -41,7 +41,7 @@
     --grad:linear-gradient(120deg,#06382a 0%,#0b6b4f 55%,#0e7c7b 115%);
     --bg:#e9f2ec; --paper:#ffffff; --ink:#143128; --muted:#5d7268; --line:#d8e2d8;
     --tile:#ffffff; --tile-line:#dce6dc;
-    --hl-yellow:#ffe45c; --hl-green:#8fe388; --hl-pink:#ffb3c7; --hl-blue:#a5d8ff; --hl-orange:#ffc078;
+    --hl-yellow:#ffd500; --hl-green:#00c853; --hl-pink:#ff2d78; --hl-blue:#0091ff; --hl-orange:#ff6d00;
     --ar-size:46px;
     --bottom-pad:max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px));
   }
@@ -148,11 +148,11 @@
   .grid.ayat .tile .glyph{ font-size:calc(var(--ar-size) * .78); line-height:1.9; }
   .tile .lab{ margin-top:2px; font-size:13.5px; font-weight:800; color:var(--muted); direction:ltr; line-height:1.5; }
   .grid.ayat .tile .lab{ text-align:left; width:100%; }
-  .tile.hl-yellow{ background:var(--hl-yellow); border-color:#d9b400; color:#3a2f00; }
-  .tile.hl-green { background:var(--hl-green);  border-color:#3f9e35; color:#0d3309; }
-  .tile.hl-pink  { background:var(--hl-pink);   border-color:#e05a83; color:#4d0a20; }
-  .tile.hl-blue  { background:var(--hl-blue);   border-color:#3d8fd1; color:#08304d; }
-  .tile.hl-orange{ background:var(--hl-orange); border-color:#e07f1f; color:#4d2703; }
+  .tile.hl-yellow{ background:var(--hl-yellow); border-color:#e6a700; color:#3a2f00; }
+  .tile.hl-green { background:var(--hl-green);  border-color:#008a3d; color:#ffffff; }
+  .tile.hl-pink  { background:var(--hl-pink);   border-color:#d6005c; color:#ffffff; }
+  .tile.hl-blue  { background:var(--hl-blue);   border-color:#005fc4; color:#ffffff; }
+  .tile.hl-orange{ background:var(--hl-orange); border-color:#d35400; color:#ffffff; }
   .tile[class*="hl-"] .lab{ color:inherit; opacity:.75; }
   .tile.current{ outline:4px solid var(--green); outline-offset:2px; }
   body[data-board="green"] .tile.current, body[data-board="dark"] .tile.current{ outline-color:var(--gold); }
@@ -190,6 +190,7 @@
     width:38px; height:38px; min-height:38px; border-radius:50%;
     border:3px solid rgba(255,255,255,.45); padding:0;
   }
+  body.page-open.tools-open .swatch{ border-color:rgba(6,56,42,.35); opacity:1; }
   .swatch[aria-pressed="true"]{ border-color:#fff; outline:3px solid var(--gold); outline-offset:1px; transform:scale(1.08); }
   .tool-btn{
     border:1px solid rgba(255,255,255,.4); background:rgba(255,255,255,.1); color:#fff;
@@ -568,7 +569,7 @@
   body[data-mode="scroll"] #stage.dragging{ cursor:grabbing; user-select:none; -webkit-user-select:none; }
   body[data-mode="scroll"] .tile{ cursor:grab; }
   .mark{
-    position:absolute; border:3.5px solid; border-radius:16px;
+    position:absolute; border:4.5px solid; border-radius:16px;
     pointer-events:none; z-index:5;
   }
   /* highlight box: mouse/ungli se chota-bara aur jagah badalna */
@@ -588,6 +589,20 @@
     box-shadow:0 2px 8px rgba(0,0,0,.35);
   }
   body[data-mode="highlight"] .mark.sel .handle{ display:block; }
+  /* v5.21 TEER: lafz ki taraf teer wala nishan */
+  .arrow-mark{ position:absolute; inset:0; width:100%; height:100%;
+    overflow:visible; pointer-events:none; z-index:6; border:0; }
+  .arrow-mark .hit{ pointer-events:stroke; cursor:move; touch-action:none; }
+  body[data-mode="arrow"] .arrow-mark .hit,
+  body[data-mode="highlight"] .arrow-mark .hit{ pointer-events:stroke; }
+  .arrow-mark .head-handle{ pointer-events:all; cursor:grab; touch-action:none; display:none; }
+  .arrow-mark.sel .head-handle{ display:block; }
+  @media (max-width:560px){
+    .toolbar .row{ flex-wrap:nowrap; gap:6px; }
+    .modes button{ min-width:32px; padding:7px 5px; }
+    .swatches{ gap:4px; }
+    .swatch{ width:30px; height:30px; min-height:30px; }
+  }
   .mark .handle[data-corner="nw"]{ left:0; top:0; cursor:nwse-resize; }
   .mark .handle[data-corner="ne"]{ left:100%; top:0; cursor:nesw-resize; }
   .mark .handle[data-corner="sw"]{ left:0; top:100%; cursor:nesw-resize; }
@@ -1109,6 +1124,13 @@
   .home-card .go{ background:#0b6b4f !important; }
   .toolbar{ background:#ffffff !important; border-top:1px solid #e2eae3; box-shadow:0 -4px 18px rgba(20,49,40,.08); }
   .toolbar button{ background:#eef4ef !important; color:#1a2b23 !important; border-color:#d8e2d8 !important; }
+  /* v5.21 FIX: upar wala rule rang walay gol button bhi ek jaisay pale
+     kar deta tha (Aqib: "highlight me color same aa rhy") — rang wazeh rakho */
+  .toolbar .swatch[data-color="yellow"]{ background:#ffd500 !important; }
+  .toolbar .swatch[data-color="green"]{ background:#00c853 !important; }
+  .toolbar .swatch[data-color="pink"]{ background:#ff2d78 !important; }
+  .toolbar .swatch[data-color="blue"]{ background:#0091ff !important; }
+  .toolbar .swatch[data-color="orange"]{ background:#ff6d00 !important; }
   .toolbar button[aria-pressed="true"]{ background:#0b6b4f !important; color:#fff !important; }
   #drawer{ background:#ffffff !important; color:#1a2b23 !important; }
   #studentBar{ background:#ffffff !important; color:#1a2b23 !important; border:1px solid #d8e2d8 !important; box-shadow:0 4px 16px rgba(20,49,40,.08) !important; }
@@ -1492,17 +1514,21 @@
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M17 3l4 4L8 20l-5 1 1-5L17 3z"/></svg>
         <span class="txt">Qalam</span>
       </button>
+      <button data-mode="arrow" aria-pressed="false" title="Teer — lafz ki taraf teer banayen">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20L19 5"/><path d="M10 5h9v9"/></svg>
+        <span class="txt">Teer</span>
+      </button>
       <button data-mode="hand" aria-pressed="false" title="Safha pakar kar upar neeche ghaseeten">
         <span aria-hidden="true" style="font-size:17px;line-height:1">✋</span>
         <span class="txt">Hand</span>
       </button>
     </div>
     <div class="swatches" role="group" aria-label="Highlight ka rang">
-      <button class="swatch" data-color="yellow" style="background:#ffe45c" aria-pressed="true"  title="Peela" aria-label="Peela rang"></button>
-      <button class="swatch" data-color="green"  style="background:#8fe388" aria-pressed="false" title="Sabz — sahi parha" aria-label="Sabz rang, sahi parha"></button>
-      <button class="swatch" data-color="pink"   style="background:#ffb3c7" aria-pressed="false" title="Gulabi — ghalti" aria-label="Gulabi rang, ghalti"></button>
-      <button class="swatch" data-color="blue"   style="background:#a5d8ff" aria-pressed="false" title="Neela" aria-label="Neela rang"></button>
-      <button class="swatch" data-color="orange" style="background:#ffc078" aria-pressed="false" title="Narangi" aria-label="Narangi rang"></button>
+      <button class="swatch" data-color="yellow" style="background:#ffd500" aria-pressed="true"  title="Peela" aria-label="Peela rang"></button>
+      <button class="swatch" data-color="green"  style="background:#00c853" aria-pressed="false" title="Sabz — sahi parha" aria-label="Sabz rang, sahi parha"></button>
+      <button class="swatch" data-color="pink"   style="background:#ff2d78" aria-pressed="false" title="Gulabi — ghalti" aria-label="Gulabi rang, ghalti"></button>
+      <button class="swatch" data-color="blue"   style="background:#0091ff" aria-pressed="false" title="Neela" aria-label="Neela rang"></button>
+      <button class="swatch" data-color="orange" style="background:#ff6d00" aria-pressed="false" title="Narangi" aria-label="Narangi rang"></button>
     </div>
   </div>
   <div class="row">
@@ -2822,12 +2848,14 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
     return para;
   }
 
+  /* v5.21: rang gehre/vivid — pehle pale thay, sab ek jaisay lagtay thay.
+     Jo rang chuna jaye wahi saaf nazar aye, har rang alag pehchana jaye. */
   var MARK_COLORS = {
-    yellow:{bg:"rgba(255,228,92,.45)",  bd:"#d9b400"},
-    green: {bg:"rgba(143,227,136,.50)", bd:"#3f9e35"},
-    pink:  {bg:"rgba(255,179,199,.55)", bd:"#e05a83"},
-    blue:  {bg:"rgba(165,216,255,.55)", bd:"#3d8fd1"},
-    orange:{bg:"rgba(255,192,120,.55)", bd:"#e07f1f"}
+    yellow:{bg:"rgba(255,213,0,.50)",   bd:"#e6a700", solid:"#ffd500"},
+    green: {bg:"rgba(0,200,83,.42)",    bd:"#008a3d", solid:"#00c853"},
+    pink:  {bg:"rgba(255,45,120,.40)",  bd:"#d6005c", solid:"#ff2d78"},
+    blue:  {bg:"rgba(0,145,255,.40)",   bd:"#005fc4", solid:"#0091ff"},
+    orange:{bg:"rgba(255,109,0,.45)",   bd:"#d35400", solid:"#ff6d00"}
   };
 
   /* ---------------- state ---------------- */
@@ -3487,9 +3515,9 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
       acName:posterState.acName, acCourses:posterState.acCourses, acTools:posterState.acTools,
       acExtra:posterState.acExtra, acPhone:posterState.acPhone })); } catch(e){}
   }
-  /* Bohat sare designs: 12 tayyar themes + khudkar rang/layout mila kar kul 72 design.
+  /* Bohat sare designs: 12 tayyar themes + khudkar rang/layout mila kar kul 144 design (v5.21).
      Har click par naya design (rang + layout + font + graphics seed badal jata hai). */
-  var POSTER_DESIGN_TOTAL = 72;
+  var POSTER_DESIGN_TOTAL = 144;
   var POSTER_PALETTES = [
     ["#06382a","#0b6b4f","#e8c85a"],["#0a1f44","#1d4e89","#e8c85a"],["#4a0e18","#8e2f4f","#f3e3ac"],
     ["#111111","#2b2b2b","#c9a227"],["#2d1b4e","#5b3a8e","#e8c85a"],["#7a3b10","#c96a1f","#fff3bf"],
@@ -3498,14 +3526,19 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
     ["#0b3d2e","#12805c","#ffe45c"],["#40260a","#8a5a1d","#fff3bf"],["#14213d","#35507a","#fca311"],
     ["#4d194d","#8e4585","#ffe5ec"],["#0d2818","#1e5631","#d4af37"],["#5f0f40","#9a031e","#fb8b24"],
     ["#073b3a","#0b6e4f","#e8c85a"],["#231942","#5e548e","#e0b1cb"],["#3d348b","#7678ed","#f7b801"],
-    ["#590d22","#a4133c","#ffb3c1"],["#0f4c5c","#177e89","#ffc857"],["#2f3e46","#52796f","#cad2c5"]
+    ["#590d22","#a4133c","#ffb3c1"],["#0f4c5c","#177e89","#ffc857"],["#2f3e46","#52796f","#cad2c5"],
+    ["#052e16","#166534","#facc15"],["#1e3a8a","#2563eb","#fbbf24"],["#701a2e","#be123c","#fde68a"],
+    ["#134e4a","#0f766e","#fde68a"],["#312e81","#6d28d9","#fbbf24"],["#7c2d12","#ea580c","#fef3c7"],
+    ["#082f49","#0369a1","#fde047"],["#3b0764","#9333ea","#fde68a"],["#500724","#db2777","#fbcfe8"],
+    ["#022c22","#059669","#fde68a"],["#451a03","#b45309","#fef3c7"],["#111827","#374151","#f59e0b"],
+    ["#4a044e","#a21caf","#f5d0fe"],["#0c4a6e","#0284c7","#fef08a"],["#365314","#65a30d","#fef9c3"]
   ];
   function posterThemeAt(i){
     i = ((i % POSTER_DESIGN_TOTAL) + POSTER_DESIGN_TOTAL) % POSTER_DESIGN_TOTAL;
     if (i < POSTER_THEMES.length) return POSTER_THEMES[i];
     var p = POSTER_PALETTES[(i - POSTER_THEMES.length) % POSTER_PALETTES.length];
-    var frames = ["double","arch","corner","band","circle"];
-    var patterns = ["stars","geo","dots","rays"];
+    var frames = ["double","arch","corner","band","circle","diagonal","ribbon","medallion"];
+    var patterns = ["stars","geo","dots","rays","waves","diamonds","crescents"];
     return { bg:[p[0],p[1]], accent:p[2], text:"#ffffff", sub:"#e8f0e9",
              frame:frames[i % frames.length], pattern:patterns[i % patterns.length] };
   }
@@ -3727,9 +3760,13 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
     return POSTER_TOPIC_GENERAL;
   }
   function posterTopicTheme(topic, idx){
-    var p = topic.palettes[Math.abs(idx) % topic.palettes.length];
-    var frames = ["double","arch","corner","band","circle"];
-    var patterns = ["geo","stars","dots","rays"];
+    var ai = Math.abs(idx);
+    /* v5.21: har teesra design naye palettes se — rangon ki variety barh gayi */
+    var p = (ai % 3 === 2)
+      ? POSTER_PALETTES[ai % POSTER_PALETTES.length]
+      : topic.palettes[ai % topic.palettes.length];
+    var frames = ["double","arch","corner","band","circle","diagonal","ribbon","medallion"];
+    var patterns = ["geo","stars","dots","rays","waves","diamonds","crescents"];
     return { bg:[p[0], p[1]], accent:p[2], text:"#ffffff", sub:"#e8f0e9",
              frame:frames[Math.abs(idx) % frames.length],
              pattern:patterns[Math.abs(idx) % patterns.length], topic:topic };
@@ -4302,7 +4339,19 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
     { main:"#8e2f4f", accent:"#e8c85a", ink:"#2a1018", bg:"#fff7f0" },
     { main:"#0e4d64", accent:"#ffd43b", ink:"#0f2430", bg:"#ffffff" },
     { main:"#5b3a8e", accent:"#ff8fab", ink:"#201238", bg:"#faf5ff" },
-    { main:"#9a3412", accent:"#0e7c7b", ink:"#2a1608", bg:"#fffaf0" }
+    { main:"#9a3412", accent:"#0e7c7b", ink:"#2a1608", bg:"#fffaf0" },
+    { main:"#166534", accent:"#f59e0b", ink:"#052e16", bg:"#fefce8" },
+    { main:"#1d4ed8", accent:"#f59e0b", ink:"#172554", bg:"#eff6ff" },
+    { main:"#be123c", accent:"#f59e0b", ink:"#4c0519", bg:"#fff1f2" },
+    { main:"#0f766e", accent:"#f97316", ink:"#042f2e", bg:"#f0fdfa" },
+    { main:"#6d28d9", accent:"#fbbf24", ink:"#2e1065", bg:"#f5f3ff" },
+    { main:"#b45309", accent:"#0b6b4f", ink:"#451a03", bg:"#fffbeb" },
+    { main:"#0369a1", accent:"#e8c85a", ink:"#082f49", bg:"#f0f9ff" },
+    { main:"#a21caf", accent:"#f59e0b", ink:"#4a044e", bg:"#fdf4ff" },
+    { main:"#065f46", accent:"#db2777", ink:"#022c22", bg:"#ecfdf5" },
+    { main:"#9d174d", accent:"#0e7c7b", ink:"#500724", bg:"#fdf2f8" },
+    { main:"#374151", accent:"#f59e0b", ink:"#111827", bg:"#f9fafb" },
+    { main:"#854d0e", accent:"#166534", ink:"#422006", bg:"#fefce8" }
   ];
   function drawOpenBook(ctx, cx, cy, s, col){
     ctx.save(); ctx.strokeStyle = col; ctx.fillStyle = col; ctx.lineWidth = Math.max(3, s * 0.07);
@@ -4730,6 +4779,24 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
         ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(W, -26); ctx.lineTo(W, 26);
         ctx.closePath(); ctx.globalAlpha = 0.05; ctx.fill();
       }
+    } else if (th.pattern === "waves"){
+      ctx.lineWidth = 3;
+      for (y = 70; y < H; y += 92){
+        ctx.beginPath();
+        for (x = 0; x <= W; x += 16)
+          ctx.lineTo(x, y + Math.sin(x / 64) * 16);
+        ctx.stroke();
+      }
+    } else if (th.pattern === "diamonds"){
+      for (x = 70; x < W; x += 130) for (y = 80; y < H; y += 150){
+        ctx.beginPath();
+        ctx.moveTo(x, y - 26); ctx.lineTo(x + 18, y); ctx.lineTo(x, y + 26); ctx.lineTo(x - 18, y);
+        ctx.closePath(); ctx.fill();
+      }
+    } else if (th.pattern === "crescents"){
+      ctx.font = "40px serif"; ctx.textAlign = "center";
+      for (x = 90; x < W; x += 170) for (y = 110; y < H; y += 190)
+        ctx.fillText("☾", x + ((y / 190) % 2) * 70, y);
     } else { // stars
       ctx.font = "34px serif"; ctx.textAlign = "center";
       for (x = 80; x < W; x += 150) for (y = 90; y < H; y += 170)
@@ -4770,6 +4837,23 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
       ctx.beginPath(); ctx.arc(W / 2, H / 2, 470, 0, 7); ctx.stroke();
       ctx.lineWidth = 2;
       ctx.beginPath(); ctx.arc(W / 2, H / 2, 442, 0, 7); ctx.stroke();
+    } else if (th.frame === "diagonal"){
+      ctx.fillStyle = th.accent; ctx.globalAlpha = 0.9;
+      ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(W * 0.42, 0); ctx.lineTo(0, 240); ctx.closePath(); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(W, H); ctx.lineTo(W * 0.58, H); ctx.lineTo(W, H - 240); ctx.closePath(); ctx.fill();
+      ctx.globalAlpha = 1; ctx.lineWidth = 3; ctx.strokeRect(48, 48, W - 96, H - 96);
+    } else if (th.frame === "ribbon"){
+      ctx.fillStyle = th.accent; ctx.globalAlpha = 0.92;
+      ctx.fillRect(0, 0, 30, H); ctx.fillRect(W - 30, 0, 30, H);
+      ctx.globalAlpha = 1; ctx.lineWidth = 2; ctx.strokeRect(58, 58, W - 116, H - 116);
+    } else if (th.frame === "medallion"){
+      ctx.lineWidth = 5;
+      ctx.beginPath(); ctx.arc(W / 2, 150, 62, 0, 7); ctx.stroke();
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(W / 2, 150, 46, 0, 7); ctx.stroke();
+      ctx.fillStyle = th.accent; ctx.font = "52px serif"; ctx.textAlign = "center";
+      ctx.fillText("✦", W / 2, 168);
+      ctx.lineWidth = 3; ctx.strokeRect(44, 44, W - 88, H - 88);
     }
     // text split: pehli line / pehla jumla = heading, baqi = body
     var heading = raw, body = "";
@@ -5384,7 +5468,7 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
   function selectMarkEl(d, mk){
     state.selMark = mk;
     var wrap = $("pageWrap");
-    if (wrap) wrap.querySelectorAll(".mark.sel").forEach(function(m){
+    if (wrap) wrap.querySelectorAll(".mark.sel,.arrow-mark.sel").forEach(function(m){
       if (m !== d){
         m.classList.remove("sel");
         m.querySelectorAll(".handle").forEach(function(x){ x.remove(); });
@@ -5406,6 +5490,7 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
       if (state._pinchActive || Date.now() < (state._pinchUntil || 0)) return;
       e.stopPropagation();
       e.preventDefault();
+      mk._fresh = false;
       selectMarkEl(d, mk);
       var wrap = $("pageWrap"); if (!wrap) return;
       var handle = e.target.closest ? e.target.closest(".handle") : null;
@@ -5462,10 +5547,116 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
       d.addEventListener("pointercancel", onUp);
     });
   }
+  /* v5.21 TEER: mk = {type:"arrow", x1,y1 (dum), x2,y2 (nok), c} safhay ke % me */
+  var SVGNS = "http://www.w3.org/2000/svg";
+  function arrowHeadPts(mk, wrap){
+    var asp = (wrap && wrap.clientHeight) ? wrap.clientWidth / wrap.clientHeight : 0.7;
+    var dx = (mk.x2 - mk.x1) * asp, dy = (mk.y2 - mk.y1);
+    var len = Math.hypot(dx, dy) || 1;
+    var ux = dx / len, uy = dy / len;
+    var hl = 6.5, hw = 3.4; /* nok ki lambai/chaudai (% me) */
+    var bx = mk.x2 - ux * hl / asp, by = mk.y2 - uy * hl;
+    var px = -uy * hw / asp, py = ux * hw;
+    return mk.x2 + "," + mk.y2 + " " + (bx + px) + "," + (by + py) + " " + (bx - px) + "," + (by - py);
+  }
+  function paintArrow(svg, mk, wrap){
+    var col = (MARK_COLORS[mk.c] || MARK_COLORS.yellow).solid;
+    svg.setAttribute("viewBox", "0 0 100 100");
+    svg.setAttribute("preserveAspectRatio", "none");
+    var shaft = svg.querySelector(".shaft"), hit = svg.querySelector(".hit"),
+        head = svg.querySelector(".head"), hh = svg.querySelector(".head-handle");
+    [shaft, hit].forEach(function(l){
+      l.setAttribute("x1", mk.x1); l.setAttribute("y1", mk.y1);
+      l.setAttribute("x2", mk.x2); l.setAttribute("y2", mk.y2);
+    });
+    shaft.setAttribute("stroke", col);
+    head.setAttribute("points", arrowHeadPts(mk, wrap));
+    head.setAttribute("fill", col);
+    hh.setAttribute("cx", mk.x2); hh.setAttribute("cy", mk.y2);
+    if (wrap && wrap.clientWidth){
+      hh.setAttribute("rx", 13 / wrap.clientWidth * 100);
+      hh.setAttribute("ry", 13 / wrap.clientHeight * 100);
+    }
+    hh.setAttribute("stroke", col);
+  }
+  function makeArrowEl(mk, wrap){
+    var svg = document.createElementNS(SVGNS, "svg");
+    svg.setAttribute("class", "arrow-mark");
+    svg.innerHTML = '<line class="hit" stroke="rgba(0,0,0,0)" stroke-width="26" ' +
+      'vector-effect="non-scaling-stroke" stroke-linecap="round"/>' +
+      '<line class="shaft" stroke-width="7" vector-effect="non-scaling-stroke" stroke-linecap="round"/>' +
+      '<polygon class="head" stroke="#ffffff" stroke-width="1.5" vector-effect="non-scaling-stroke" stroke-linejoin="round"/>' +
+      '<ellipse class="head-handle" rx="3.2" ry="2.2" fill="#ffffff" stroke-width="2.5" vector-effect="non-scaling-stroke"/>';
+    paintArrow(svg, mk, wrap);
+    return svg;
+  }
+  function attachArrowDrag(svg, mk, store, idx){
+    svg.querySelector(".hit").addEventListener("pointerdown", function(e){
+      arrowPointer(e, svg, mk, store, idx, false);
+    });
+    svg.querySelector(".head-handle").addEventListener("pointerdown", function(e){
+      arrowPointer(e, svg, mk, store, idx, true);
+    });
+  }
+  function arrowPointer(e, svg, mk, store, idx, isHead){
+    if (state.mode !== "arrow" && state.mode !== "highlight") return;
+    if (state._pinchActive || Date.now() < (state._pinchUntil || 0)) return;
+    e.stopPropagation(); e.preventDefault();
+    mk._fresh = false;
+    state.selMark = mk;
+    var wrap = $("pageWrap"); if (!wrap) return;
+    wrap.querySelectorAll(".mark.sel,.arrow-mark.sel").forEach(function(m){
+      if (m !== svg){ m.classList.remove("sel");
+        m.querySelectorAll(".handle").forEach(function(x){ x.remove(); }); }
+    });
+    svg.classList.add("sel");
+    var r = wrap.getBoundingClientRect();
+    var sx = e.clientX, sy = e.clientY, t0 = Date.now(), moved = 0;
+    var orig = { x1:mk.x1, y1:mk.y1, x2:mk.x2, y2:mk.y2 };
+    function onMove(ev){
+      moved = Math.max(moved, Math.hypot(ev.clientX - sx, ev.clientY - sy));
+      var dx = (ev.clientX - sx) / r.width * 100;
+      var dy = (ev.clientY - sy) / r.height * 100;
+      if (isHead){
+        mk.x2 = clampNum(orig.x2 + dx, 0, 100);
+        mk.y2 = clampNum(orig.y2 + dy, 0, 100);
+      } else {
+        var cdx = clampNum(dx, -Math.min(orig.x1, orig.x2), 100 - Math.max(orig.x1, orig.x2));
+        var cdy = clampNum(dy, -Math.min(orig.y1, orig.y2), 100 - Math.max(orig.y1, orig.y2));
+        mk.x1 = orig.x1 + cdx; mk.x2 = orig.x2 + cdx;
+        mk.y1 = orig.y1 + cdy; mk.y2 = orig.y2 + cdy;
+      }
+      paintArrow(svg, mk, wrap);
+      ev.preventDefault();
+    }
+    function onUp(){
+      document.removeEventListener("pointermove", onMove);
+      document.removeEventListener("pointerup", onUp);
+      document.removeEventListener("pointercancel", onUp);
+      if (!isHead && moved < 8 && Date.now() - t0 < 500){
+        var now = Date.now();
+        if (state._tapMark === mk && now - (state._tapTime || 0) < 450){
+          state._tapMark = null; deleteMark(store, idx, mk); return;
+        }
+        state._tapMark = mk; state._tapTime = now;
+      }
+    }
+    document.addEventListener("pointermove", onMove);
+    document.addEventListener("pointerup", onUp);
+    document.addEventListener("pointercancel", onUp);
+  }
   function drawMarks(store, idx){
     var wrap = $("pageWrap"); if (!wrap) return;
-    wrap.querySelectorAll(".mark").forEach(function(m){ m.remove(); });
+    state._marksStore = store; state._marksIdx = idx;
+    wrap.querySelectorAll(".mark,.arrow-mark").forEach(function(m){ m.remove(); });
     (store[idx] || []).forEach(function(mk){
+      if (mk.type === "arrow"){
+        var svg = makeArrowEl(mk, wrap);
+        if (mk === state.selMark) svg.classList.add("sel");
+        wrap.appendChild(svg);
+        attachArrowDrag(svg, mk, store, idx);
+        return;
+      }
       var d = document.createElement("div"); d.className = "mark";
       markElStyle(d, mk);
       d.style.background = MARK_COLORS[mk.c].bg;
@@ -5509,17 +5700,26 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
     }
     function killPreview(){ if (preview){ preview.remove(); preview = null; } }
     wrap.addEventListener("pointerdown", function(e){
-      if (state.mode !== "highlight") return;
+      if (state.mode !== "highlight" && state.mode !== "arrow") return;
       if (state._pinchActive || Date.now() < (state._pinchUntil || 0)) return;
       // ungli (touch) se ghaseetna = page scroll; mouse se ghaseetna = apne size ka highlight
       down = { x:e.clientX, y:e.clientY, t:Date.now(), type:e.pointerType, start:pct(e), drawing:false };
-      if (e.pointerType === "mouse" || e.pointerType === "pen"){
+      if (state.mode === "arrow" || e.pointerType === "mouse" || e.pointerType === "pen"){
         try{ wrap.setPointerCapture(e.pointerId); }catch(err){}
         e.preventDefault();
       }
     });
     wrap.addEventListener("pointermove", function(e){
-      if (!down || state.mode !== "highlight") return;
+      if (!down || (state.mode !== "highlight" && state.mode !== "arrow")) return;
+      if (state.mode === "arrow"){
+        var curA = pct(e);
+        down.arrow = { type:"arrow", x1:down.start.x, y1:down.start.y,
+                       x2:curA.x, y2:curA.y, c:state.color };
+        if (!preview){ preview = makeArrowEl(down.arrow, wrap); wrap.appendChild(preview); }
+        else paintArrow(preview, down.arrow, wrap);
+        e.preventDefault();
+        return;
+      }
       if (down.type !== "mouse" && down.type !== "pen") return; // touch scroll browser khud karega
       if (!down.drawing && Math.hypot(e.clientX-down.x, e.clientY-down.y) < 7) return;
       down.drawing = true;
@@ -5543,7 +5743,23 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
       if (state._pinchActive || Date.now() < (state._pinchUntil || 0)){
         down = null; killPreview(); return;
       }
-      if (!down || state.mode !== "highlight") { down = null; killPreview(); return; }
+      if (!down || (state.mode !== "highlight" && state.mode !== "arrow")) { down = null; killPreview(); return; }
+      if (state.mode === "arrow"){
+        var ar = down.arrow, pA = pct(e);
+        down = null; killPreview();
+        if (!ar || Math.hypot((ar.x2 - ar.x1), (ar.y2 - ar.y1)) < 4){
+          /* sirf tap: nok tap wali jagah, dum upar-bayen se */
+          ar = { type:"arrow",
+                 x1:clampNum(pA.x - 16, 0, 100), y1:clampNum(pA.y - 10, 0, 100),
+                 x2:pA.x, y2:pA.y, c:state.color };
+        }
+        ar._fresh = true;
+        var listA = store[getIdx()] || (store[getIdx()] = []);
+        listA.push(ar);
+        state.selMark = ar;
+        drawMarks(store, getIdx());
+        return;
+      }
       var wasDrawing = down.drawing, rect = down.rect;
       var moved = Math.hypot(e.clientX-down.x, e.clientY-down.y);
       var dt = Date.now() - down.t; down = null; killPreview();
@@ -5554,6 +5770,7 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
         rect.h = Math.max(rect.h, MARK_MIN_H);
         rect.x = clampNum(rect.x, 0, 100 - rect.w);
         rect.y = clampNum(rect.y, 0, 100 - rect.h);
+        rect._fresh = true;
         list.push(rect);
         state.selMark = rect;
         state.markSize = { w:rect.w, h:rect.h };
@@ -5568,6 +5785,7 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
         y: clampNum(p.y - h/2, 0, 100 - h),
         w: w, h: h, c: state.color
       };
+      mk._fresh = true;
       list.push(mk);
       state.selMark = mk;
       drawMarks(store, getIdx());
@@ -5727,6 +5945,7 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
     if (!quiet){
       if (mode==="pointer") toast("Pointer mode: ungli / mouse ghumayen, gol nishan bache ko dikhega");
       if (mode==="pen") toast("Qalam mode: screen par likhen ya ghaira karen");
+      if (mode==="arrow") toast("Teer mode: ungli/mouse kheench kar lafz ki taraf teer banayen, rang upar se badlen, double tap se delete");
       if (mode==="highlight") toast("Highlight mode: tap karen, kona kheench kar highlight chota bara karen");
       if (mode==="hand") toast("Hand ON ✋ — safhay ko pakar kar upar neeche ghaseeten, band karne ke liye ✋ dobara dabayen");
     }
@@ -5827,6 +6046,11 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
       });
       // current tile ko foran naye rang me kar den (sahi = sabz, ghalti = gulabi)
       if (state.view==="lesson" && state.current>=0) highlightTile(state.tiles[state.current], state.color);
+      /* v5.21: jo highlight/teer selected hai us ka rang bhi foran badal jaye */
+      if (state.selMark && !state.selMark._fresh && state._marksStore){
+        state.selMark.c = state.color;
+        drawMarks(state._marksStore, state._marksIdx);
+      }
     });
   });
 
@@ -5851,7 +6075,8 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
     var zin = $("zoomInBtn"), zout = $("zoomOutBtn");
     if (zin) zin.disabled = !pageOpen() || state.zoom >= ZOOM_MAX;
     if (zout) zout.disabled = !pageOpen() || state.zoom <= 1;
-    requestAnimationFrame(function(){ sizeInk(); redrawInk(); });
+    requestAnimationFrame(function(){ sizeInk(); redrawInk();
+      if (state._marksStore) drawMarks(state._marksStore, state._marksIdx); });
   }
   function zoomStep(dir){
     if (!pageOpen()) return;
@@ -6260,7 +6485,7 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
   }
   function clearInk(){ inkDirty=false; inkStrokes=[]; inkCur=null; ctx.clearRect(0,0,ink.width,ink.height); }
   var drawing=false, last=null;
-  var PEN_COLORS={yellow:"#e6b800",green:"#2f9e2f",pink:"#e0316b",blue:"#1971c2",orange:"#e8590c"};
+  var PEN_COLORS={yellow:"#e6a700",green:"#008a3d",pink:"#d6005c",blue:"#005fc4",orange:"#d35400"};
   function inkPos(e){
     var r=stage.getBoundingClientRect();
     return {x:e.clientX-r.left+stage.scrollLeft, y:e.clientY-r.top+stage.scrollTop};
@@ -7905,6 +8130,22 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
       /* highlight bilkul waisi jaisi teacher ne ki, zoom crop ke hisaab se */
       currentMarks().forEach(function(mk){
         var c = MARK_COLORS[mk.c] || MARK_COLORS.yellow;
+        if (mk.type === "arrow"){
+          var ax1 = (mk.x1 - vx0) / (vx1 - vx0) * canvas.width;
+          var ay1 = (mk.y1 - vy0) / (vy1 - vy0) * canvas.height;
+          var ax2 = (mk.x2 - vx0) / (vx1 - vx0) * canvas.width;
+          var ay2 = (mk.y2 - vy0) / (vy1 - vy0) * canvas.height;
+          var ang = Math.atan2(ay2 - ay1, ax2 - ax1), hl2 = 46;
+          ctx.strokeStyle = c.solid; ctx.fillStyle = c.solid;
+          ctx.lineWidth = 11; ctx.lineCap = "round";
+          ctx.beginPath(); ctx.moveTo(ax1, ay1); ctx.lineTo(ax2, ay2); ctx.stroke();
+          ctx.beginPath();
+          ctx.moveTo(ax2, ay2);
+          ctx.lineTo(ax2 - hl2 * Math.cos(ang - 0.42), ay2 - hl2 * Math.sin(ang - 0.42));
+          ctx.lineTo(ax2 - hl2 * Math.cos(ang + 0.42), ay2 - hl2 * Math.sin(ang + 0.42));
+          ctx.closePath(); ctx.fill();
+          return;
+        }
         var x = (mk.x - vx0) / (vx1 - vx0) * canvas.width;
         var y = (mk.y - vy0) / (vy1 - vy0) * canvas.height;
         var w = mk.w / (vx1 - vx0) * canvas.width;
