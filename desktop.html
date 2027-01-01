@@ -3024,6 +3024,126 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
     $("zoomInBtn").disabled = !pageOpen() || state.zoom >= 3;
     $("zoomOutBtn").disabled = !pageOpen() || state.zoom <= 1;
   }
+
+  /* ---------------- v5.20: BACK button ----------------
+     Pehle back dabane se app band ho jati thi kyunke saari screens
+     ek hi page par banti hain aur pichli screen ka record nahi tha.
+     Ab har screen ka record rakha jata hai: back = pichli screen.
+     Sirf sab se pehli screen (start) par back app band karne ka
+     confirm mangta hai (Android native dialog). Desktop par browser
+     back aur Esc dono yahi kaam karte hain. */
+  var navStack = [];
+  var navBacking = false;
+  var navIsFile = (location.protocol === "file:");
+  function navSnap(){
+    var v = state.view;
+    if (v === "pages")
+      return { k:"pages:" + (state.page===null ? "list" : "page"), view:v, page:state.page };
+    if (BOOKS[v]){
+      var bp = state.bookPage[v];
+      if (bp === undefined) bp = null;
+      return { k:v + ":" + (bp===null ? "list" : "page"), view:v, page:bp };
+    }
+    if (v === "poster"){
+      var kind = (typeof posterState !== "undefined" && posterState) ? posterState.kind : null;
+      return { k:"poster:" + (kind || "choice"), view:v, kind:kind || null };
+    }
+    return { k:v, view:v };
+  }
+  function navTrack(){
+    if (navBacking) return;
+    var snap = navSnap();
+    var top = navStack[navStack.length - 1];
+    if (top && top.k === snap.k){ navStack[navStack.length - 1] = snap; return; }
+    navStack.push(snap);
+    if (navStack.length > 60) navStack.shift();
+    if (!navIsFile){
+      try {
+        if (navStack.length === 1) history.replaceState({ qq:1 }, "");
+        else history.pushState({ qq:navStack.length }, "");
+      } catch(e){}
+    }
+  }
+  function navReset(){
+    navStack = [];
+    navTrack();
+  }
+  function navRestore(snap){
+    navBacking = true;
+    try {
+      state.zoom = 1; state.panX = 0; state.panY = 0; state.selMark = null;
+      if (snap.view === "admin" && !isAdmin()){ state.view = "start"; }
+      else if (isLockedView(snap.view)){ state.view = "start"; }
+      else if (snap.view === "poster"){
+        if (typeof posterState !== "undefined" && posterState){
+          posterState.kind = snap.kind;
+          if (snap.kind) posterState.mode = snap.kind;
+        }
+        state.view = "poster";
+      }
+      else if (snap.view === "pages"){ state.view = "pages"; state.page = snap.page; }
+      else if (BOOKS[snap.view]){ state.view = snap.view; state.bookPage[snap.view] = snap.page; }
+      else {
+        state.view = snap.view;
+        if (snap.view === "dashboard" || snap.view === "start" || snap.view === "home"){
+          try { endStudentSession(); } catch(e){}
+        }
+      }
+      render();
+    } finally { navBacking = false; }
+    window.scrollTo({ top:0, behavior:"instant" });
+  }
+  /* true = back app ke andar handle ho gaya, false = pehli screen hai */
+  function navBack(){
+    var el;
+    el = $("confirmSheet");
+    if (el && el.style.display === "flex"){ closeConfirm(false); return true; }
+    el = $("editSheet");
+    if (el && el.style.display === "flex"){ closeEdit(false); return true; }
+    el = $("reportSheet");
+    if (el && el.classList.contains("open")){ closeReport(); return true; }
+    el = $("lockSheet");
+    if (el && el.classList.contains("open")){ el.classList.remove("open"); return true; }
+    el = $("drawer");
+    if (el && el.classList.contains("open")){ openDrawer(false); return true; }
+    if (document.body.classList.contains("tools-open")){
+      document.body.classList.remove("tools-open"); return true;
+    }
+    if (document.body.classList.contains("clean")){
+      document.body.classList.remove("clean"); return true;
+    }
+    /* desktop ki pehli login screen khuli ho to peeche kuch nahi */
+    el = $("qqWelcome");
+    if (el && !el.hidden) return false;
+    /* call chal rahi ho to back se call khud na katay — pehle poochho */
+    if (typeof callState !== "undefined" && callState && !callState.ended){
+      askConfirm("Call chal rahi hai 📞",
+        "Back dabane se call khatam ho jayegi. Kya aap waqai call khatam karna chahte hain?",
+        function(){ endTeacherCall(true); });
+      return true;
+    }
+    /* dashboard ka student form khula ho to pehle woh band ho */
+    if (state.view === "dashboard" && typeof dashFormOpen !== "undefined" && dashFormOpen){
+      dashFormOpen = false; renderDashboard(); return true;
+    }
+    if (navStack.length <= 1) return false;
+    navStack.pop();
+    navRestore(navStack[navStack.length - 1]);
+    return true;
+  }
+  window.__qqBack = navBack;
+  window.__qqNavDepth = function(){ return navStack.length; };
+  if (!navIsFile){
+    window.addEventListener("popstate", function(){ navBack(); });
+    document.addEventListener("keydown", function(e){
+      if (e.key !== "Escape" && e.keyCode !== 27) return;
+      var t = e.target;
+      if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT")){
+        t.blur(); return;
+      }
+      navBack();
+    });
+  }
   function render(){
     /* v5.11: har render se pehle admin halat taaza check — purana
        Admin card/drawer button kisi halat me bacha na rahe. */
@@ -3041,6 +3161,7 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
     else if (isBookView()) renderBook(state.view);
     else renderLesson();
     syncView();
+    try { navTrack(); } catch(e){}
   }
 
 
@@ -3108,6 +3229,7 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
     state.view = "start"; /* v5.6: login/logout dono par Books/Dashboard/Poster */
     syncAdminDrawer();
     render();
+    try { navReset(); } catch(e){}
     if (msg) toast(msg);
   };
 
@@ -4739,6 +4861,7 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
   };
   function posterPng(){ var cv = $("posterCanvas"); return cv ? cv.toDataURL("image/png") : ""; }
   function renderPoster(){
+    try { navTrack(); } catch(e){}
     state.tiles = []; state.current = -1;
     sectionsEl.innerHTML = "";
     $("topTitle").textContent = "Poster Banayen";
