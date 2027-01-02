@@ -1725,7 +1725,7 @@ welcome.innerHTML =
  '<div class="qq-ic">📖</div>' +
  '<h1>ParhaDo</h1>' +
  '<div class="qq-urdu">نورانی قاعدہ و قرآن مجید</div>' +
- '<p>Laptop / computer ke liye desktop version <b>v5.36</b>. Ek option chunen.</p>' +
+ '<p>Laptop / computer ke liye desktop version <b>v5.37</b>. Ek option chunen.</p>' +
  '<button type="button" class="qq-free" id="qqFreeBtn">▶ Free Version<small>Noorani Qaida aur pehla poster FREE</small></button>' +
  '<div class="qq-or">ya</div>' +
  '<h2>Gmail se Login Karen</h2>' +
@@ -1773,7 +1773,7 @@ sidebar.id = "qqSidebar";
 sidebar.setAttribute("aria-label","Desktop menu");
 sidebar.innerHTML =
  '<div class="qq-logo">📖</div><h2>ParhaDo</h2>' +
- '<div class="qq-sub">Desktop Version v5.36<br>Highlight karke parhaen</div>' +
+ '<div class="qq-sub">Desktop Version v5.37<br>Highlight karke parhaen</div>' +
  '<button type="button" class="qq-nav" data-nav="start">🏠 Home</button>' +
  '<button type="button" class="qq-nav" data-nav="home">📚 Books</button>' +
  '<button type="button" class="qq-nav" data-nav="dashboard">🎓 Dashboard</button>' +
@@ -6704,7 +6704,7 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
     $("lessonTip").style.display = "none";
     var wrap = document.createElement("div"); wrap.className = "poster-wrap vm-wrap";
     sectionsEl.appendChild(wrap);
-    if (!hasAccess()){
+    if (!hasAccess() && !window.__VM_FREE){
       wrap.innerHTML =
         '<div class="free-note">🔒 Video Maker Gmail login se khulega. ' +
         'Access na ho to Rs 500 fees Aqib Shahzad 0311 1991882 par pay karke lifetime access len.</div>' +
@@ -6730,7 +6730,9 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
       '<div class="vm-grid"><div class="vm-form">' +
       (key ? "" :
         '<div class="free-note" id="vmKeyBox"><b>🔑 Pehle apni TTS key add karen</b><br>' +
-        '1) Browser me <b>aistudio.google.com/apikey</b> kholen, apni Gmail se login karen.<br>' +
+        (window.__VM_FREE
+          ? '1) Browser me <b>aistudio.google.com/apikey</b> kholen.<br>'
+          : '1) Browser me <b>aistudio.google.com/apikey</b> kholen, apni Gmail se login karen.<br>') +
         '2) <b>Create API key</b> dabayen, key copy karen.<br>' +
         '3) Neeche box me paste karke Save karen. Key sirf aap ke is device me mehfooz rahegi, kahin bheji nahi jayegi.</div>') +
       '<label for="vmKeyInput">Apni TTS key' + (key ? " (lagi hui hai ✓ — badalni ho to nayi likhen)" : "") + '</label>' +

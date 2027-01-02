@@ -1,7 +1,7 @@
 /* ParhaDo Desktop — service worker.
    App shell cache; kitab ke safhay mangne par cache (dobara khulne par tez). */
-var CACHE = "parhado-desktop-v536";
-var SHELL = ["desktop.html","videomaker.html","desktop-manifest.webmanifest",
+var CACHE = "parhado-desktop-v537";
+var SHELL = ["desktop.html","videomaker.html","videomaker-free.html","desktop-manifest.webmanifest",
   "desktop-icon-192.png","desktop-icon-512.png"];
 self.addEventListener("install", function(e){
   e.waitUntil(caches.open(CACHE).then(function(c){ return c.addAll(SHELL); })
@@ -18,7 +18,7 @@ self.addEventListener("fetch", function(e){
   if (e.request.method !== "GET") return;
   /* login/firestore/drive kabhi cache nahi */
   if (/firestore|identitytoolkit|securetoken|googleapis\.com\/drive|firebase|api\.github\.com|books-manifest/.test(url.hostname+url.pathname)) return;
-  if (url.pathname.endsWith("desktop.html") || url.pathname.endsWith("videomaker.html")) {
+  if (url.pathname.endsWith("desktop.html") || url.pathname.endsWith("videomaker.html") || url.pathname.endsWith("videomaker-free.html")) {
     /* hamesha taza version pehle, na mile to cache */
     e.respondWith(fetch(e.request).then(function(r){
       var copy=r.clone();
