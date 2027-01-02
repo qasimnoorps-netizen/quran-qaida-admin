@@ -1696,7 +1696,7 @@ welcome.innerHTML =
  '<div class="qq-ic">📖</div>' +
  '<h1>ParhaDo</h1>' +
  '<div class="qq-urdu">نورانی قاعدہ و قرآن مجید</div>' +
- '<p>Laptop / computer ke liye desktop version <b>v5.26</b>. Ek option chunen.</p>' +
+ '<p>Laptop / computer ke liye desktop version <b>v5.27</b>. Ek option chunen.</p>' +
  '<button type="button" class="qq-free" id="qqFreeBtn">▶ Free Version<small>Noorani Qaida aur pehla poster FREE</small></button>' +
  '<div class="qq-or">ya</div>' +
  '<h2>Gmail se Login Karen</h2>' +
@@ -1744,7 +1744,7 @@ sidebar.id = "qqSidebar";
 sidebar.setAttribute("aria-label","Desktop menu");
 sidebar.innerHTML =
  '<div class="qq-logo">📖</div><h2>ParhaDo</h2>' +
- '<div class="qq-sub">Desktop Version v5.26<br>Highlight karke parhaen</div>' +
+ '<div class="qq-sub">Desktop Version v5.27<br>Highlight karke parhaen</div>' +
  '<button type="button" class="qq-nav" data-nav="start">🏠 Home</button>' +
  '<button type="button" class="qq-nav" data-nav="home">📚 Books</button>' +
  '<button type="button" class="qq-nav" data-nav="dashboard">🎓 Dashboard</button>' +
@@ -7952,6 +7952,7 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
      (v5.25: blogspot hata diya; purana blogspot link bhi chalta
      rahega kyunke code wahi hai aur purana page band nahi kiya). */
   var CALL_BASE = "https://www.parhado.com/p/call.html";
+  var CALL_VER = "527"; /* link me &v= taake student ko hamesha naya page mile, purana cache na chale */
   var callState = null;
   function fvBool(f){ return !!(f && f.booleanValue === true); }
   function callCodeNew(){
@@ -7962,7 +7963,7 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
     for (var j = 0; j < a.length; j++) s += ("0" + a[j].toString(16)).slice(-2);
     return s;
   }
-  function callLinkOf(code){ return CALL_BASE + "?r=" + code; }
+  function callLinkOf(code){ return CALL_BASE + "?r=" + code + "&v=" + CALL_VER; }
   /* v5.26: STUN ke sath muft TURN relay bhi — mobile data / band
      network par seedha raasta na mile to relay se jud jata hai.
      Credential waqt wala HMAC hai, khud banta hai (file:// par
@@ -8027,10 +8028,20 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
       list.push({ urls:"turns:staticauth.openrelay.metered.ca:443?transport=tcp",
                   username:user, credential:cred });
     }
-    list.push({ urls:"turn:openrelay.metered.ca:80",
-                username:"openrelayproject", credential:"openrelayproject" });
-    list.push({ urls:"turn:openrelay.metered.ca:443?transport=tcp",
-                username:"openrelayproject", credential:"openrelayproject" });
+    /* v5.27: purana openrelayproject pair stale tha (official page par
+       ab nahi, relay candidate banta hi nahi tha) — hata diya.
+       staticauth ke zyada raaste + 2 aur muft relay, ek band ho to
+       dusra chale. */
+    if(cred){
+      list.push({ urls:"turn:staticauth.openrelay.metered.ca:3478",
+                  username:user, credential:cred });
+      list.push({ urls:"turn:staticauth.openrelay.metered.ca:80?transport=tcp",
+                  username:user, credential:cred });
+    }
+    list.push({ urls:"turn:turn.bistri.com:80",
+                username:"homeo", credential:"homeo" });
+    list.push({ urls:"turn:turn.anyfirewall.com:443?transport=tcp",
+                username:"webrtc", credential:"webrtc" });
     return list;
   }
   /* slow internet: awaaz pehle, video halki — judna ahem hai */
@@ -8545,7 +8556,7 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
         session:Date.now() + "-" + Math.floor(Math.random() * 1e9),
         offerSeq:Date.now(), seenCands:{}, pendingCands:[], pollTimer:null,
         startedAt:Date.now(), lastOfferAt:0, lastRestartAt:0,
-        answerSeenAt:0, studentSessionSeen:"",
+        answerSeenAt:0, studentSessionSeen:"", candTypes:{}, stage:"",
         heartTimer:null, pageTimer:null, connectedAt:0, ended:false,
         remoteStream:null, rec:null, recOn:true
       };
@@ -8612,8 +8623,15 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
         pc.addTrack(t, cs.pageStream);
       });
     callLimitBitrate(pc);
+    pc.onicecandidateerror = function(e){
+      cs.candTypes["err" + (e && e.errorCode)] = true;
+    };
     pc.onicecandidate = function(e){
       if (!e.candidate) return;
+      try {
+        var m = / typ (\w+)/.exec(e.candidate.candidate || "");
+        if (m) cs.candTypes[m[1]] = true;
+      } catch(err){}
       fsFetch("POST", ["callRooms", cs.code, "tcands"], "", { fields:{
         cand:{ stringValue:JSON.stringify(e.candidate) },
         session:{ stringValue:cs.session },
@@ -8631,7 +8649,12 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
       if (cs.ended) return;
       if (pc.connectionState === "connected"){
         if (!cs.connectedAt) cs.connectedAt = Date.now();
-        callStatus("");
+        cs.stage = "connected";
+        callStatus("Call jud gayi ✓");
+        setTimeout(function(){
+          if (!cs.ended && cs.pc && cs.pc.connectionState === "connected")
+            callStatus("");
+        }, 4000);
         /* call judte hi recording KHUD start, connect ko roke baghair */
         setTimeout(function(){ startRecording(cs); }, 0);
       } else if (pc.connectionState === "disconnected" || pc.connectionState === "failed"){
@@ -8703,36 +8726,49 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
           if (ans && ansSeq === cs.offerSeq &&
               cs.pc.signalingState === "have-local-offer"){
             cs.answerSeenAt = Date.now();
-            callStatus(cs.st.name + " se jud raha hai… thoda intezar karen.");
+            cs.stage = "answer";
+            callStatus(cs.st.name + " ka jawab mil gaya, media jud raha hai…");
             cs.pc.setRemoteDescription({ type:"answer", sdp:ans }).then(function(){
               var q = cs.pendingCands; cs.pendingCands = [];
               q.forEach(function(c){ cs.pc.addIceCandidate(c).catch(function(){}); });
               if (cs.remoteStream)
                 setTimeout(function(){ startRecording(cs); }, 0);
             }).catch(function(){});
-          } else if (fvBool(f.studentPresent) && !cs.connectedAt){
-            callStatus(cs.st.name + " join ho raha hai…");
           }
-          /* v5.26 retry: student samne hai lekin media nahi juda to
-             har 25s khud naya offer — slow internet par bhi koshish
-             jari, jaldi haar nahi. Student dobara join kare (naya
-             session) to fori naya offer. */
+          /* v5.27 marhala-war pegham + retry: asal masla ye mila ke
+             student ka page band/background ho jata tha aur jawab
+             aata hi nahi tha — teacher ko saaf pata chale kahan atka
+             hai. Heartbeat purana ho tab bhi har 25s naya offer jata
+             rahega, page wapas khulte hi jud jayega. */
           var stuSess = fvStr(f.studentSession);
           var stuSeen = f.studentSeenAt && f.studentSeenAt.timestampValue;
-          var stuFresh = fvBool(f.studentPresent) && stuSeen &&
-            (Date.now() - new Date(stuSeen).getTime() < 90000);
+          var stuAge = stuSeen ? Date.now() - new Date(stuSeen).getTime() : 1e9;
+          var stuPresent = fvBool(f.studentPresent);
+          var stuFresh = stuPresent && stuAge < 20000;
           var stuNew = stuSess && cs.studentSessionSeen &&
             stuSess !== cs.studentSessionSeen;
           if (stuSess) cs.studentSessionSeen = stuSess;
+          if (!cs.connectedAt && cs.pc &&
+              cs.pc.connectionState !== "connected"){
+            if (cs.answerSeenAt && Date.now() - cs.answerSeenAt > 20000)
+              callStatus(cs.st.name + " ka jawab aaya lekin media nahi juda" +
+                (cs.candTypes.relay ? "" : " (relay nahi mila)") +
+                " — dobara koshish ho rahi hai…");
+            else if (!cs.answerSeenAt && stuFresh)
+              callStatus(cs.st.name + " join hai, jud raha hai…");
+            else if (!cs.answerSeenAt && stuPresent && stuAge >= 20000)
+              callStatus(cs.st.name + " ka page band ya background lagta hai — " +
+                "student ko kahen link wala page khula rakhe. Koshish jari hai…");
+            else if (!cs.answerSeenAt && !stuPresent)
+              callStatus(cs.st.name + " ke join ka intezar hai — link bhej kar join karwayen.");
+          }
           if (!cs.ended && cs.pc &&
-              cs.pc.connectionState !== "connected" && stuFresh){
+              cs.pc.connectionState !== "connected" && stuPresent){
             var nowMs = Date.now();
             if ((stuNew && nowMs - cs.lastOfferAt > 3000) ||
                 (nowMs - cs.lastOfferAt > 25000 &&
                  nowMs - cs.lastRestartAt > 25000)){
               cs.lastRestartAt = nowMs;
-              callStatus(cs.st.name +
-                " se judne ki dobara koshish ho rahi hai… intezar karen.");
               teacherSendOffer(cs, true).catch(function(){});
             }
           }
@@ -8795,6 +8831,13 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
     var lv = $("callLocal"); if (lv) lv.srcObject = null;
     toast("Call khatam ho gayi");
   }
+  document.addEventListener("visibilitychange", function(){
+    if (!document.hidden && callState && !callState.ended)
+      scheduleTeacherPoll(callState, 0);
+  });
+  window.addEventListener("online", function(){
+    if (callState && !callState.ended) scheduleTeacherPoll(callState, 0);
+  });
   window.addEventListener("pagehide", function(){
     if (callState && !callState.ended){
       try {

@@ -6,6 +6,8 @@
 <title>Video Call — ParhaDo</title>
 <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin>
 <meta name="description" content="Teacher ke sath video call join karen. App ya login zaroori nahi, sirf link kholen.">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<meta http-equiv="Pragma" content="no-cache">
 <style>
   *{box-sizing:border-box}
   body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:#07332e;color:#143128;min-height:100dvh}
@@ -54,7 +56,7 @@
     <input id="name" type="text" autocomplete="name" placeholder="Maslan: Ahmed">
     <button class="join" id="joinBtn" type="button">📹 Call Join Karen</button>
     <div id="msg" aria-live="polite"></div>
-    <div class="note">Join dabayen, camera/mic <b>Allow</b> karen — bas. Teacher ka safha aap ko bara nazar ayega.</div>
+    <div class="note">Join dabayen, camera/mic <b>Allow</b> karen — bas. Teacher ka safha aap ko bara nazar ayega.<br><b>Zaroori: call ke doran ye page khula rakhen, dusri app par na jayen warna call nahi judegi.</b><br><span style="color:#9db3a8">ParhaDo Call v5.27</span></div>
   </div>
 </div>
 
@@ -156,6 +158,27 @@ var seenCands = {}, pendingCands = [], answeredSeq = 0, joined = false, ended = 
 var remoteStreams = {};
 var peerSession = "", answering = false, lastAnswerTry = 0;
 var ignoreEndedSession = "";
+var wakeLock = null, tickWorker = null, lastBeat = 0;
+function keepAwake(){
+  try {
+    if (navigator.wakeLock && navigator.wakeLock.request)
+      navigator.wakeLock.request("screen").then(function(w){ wakeLock = w; })
+        .catch(function(){});
+  } catch(e){}
+}
+function beat(){
+  lastBeat = Date.now();
+  patch({ studentPresent:{ booleanValue:true },
+          studentSeenAt:{ timestampValue:nowIso() } }).catch(function(){});
+}
+document.addEventListener("visibilitychange", function(){
+  if (!document.hidden && joined && !ended){
+    keepAwake(); beat(); schedulePoll(0);
+  }
+});
+window.addEventListener("online", function(){
+  if (joined && !ended){ beat(); schedulePoll(0); }
+});
 
 $("joinBtn").addEventListener("click", function(){
   var name = $("name").value.trim();
@@ -198,14 +221,26 @@ $("joinBtn").addEventListener("click", function(){
       ? fv(room.session) : "";
     $("joinWrap").style.display = "none";
     $("call").style.display = "flex";
-    status("Teacher ka intezar karen…");
+    status("Teacher ka intezar karen… ye page khula rakhen");
     /* peer + poll fori shuru, media aate hi tracks jud jayenge */
     setupPeer();
     schedulePoll(0);
+    keepAwake();
+    /* worker timer: page background ho jaye to bhi poll/heartbeat
+       throttling se kam rukta hai */
+    try {
+      var wsrc = "setInterval(function(){postMessage(1)},2000);";
+      tickWorker = new Worker(URL.createObjectURL(
+        new Blob([wsrc], { type:"text/javascript" })));
+      tickWorker.onmessage = function(){
+        if (ended || !joined) return;
+        if (Date.now() - lastBeat > 4500) beat();
+        schedulePoll(0);
+      };
+    } catch(e){ tickWorker = null; }
     heartTimer = setInterval(function(){
       if (ended) return;
-      patch({ studentPresent:{ booleanValue:true },
-              studentSeenAt:{ timestampValue:nowIso() } }).catch(function(){});
+      beat();
     }, 5000);
     patch({
       studentPresent:{ booleanValue:true },
@@ -297,10 +332,20 @@ function callIceServers(){
     list.push({ urls:"turns:staticauth.openrelay.metered.ca:443?transport=tcp",
                 username:user, credential:cred });
   }
-  list.push({ urls:"turn:openrelay.metered.ca:80",
-              username:"openrelayproject", credential:"openrelayproject" });
-  list.push({ urls:"turn:openrelay.metered.ca:443?transport=tcp",
-              username:"openrelayproject", credential:"openrelayproject" });
+  /* v5.27: purana openrelayproject pair stale tha (official page par
+     ab nahi, relay candidate banta hi nahi tha) — hata diya.
+     staticauth ke zyada raaste + 2 aur muft relay, ek band ho to
+     dusra chale. */
+  if(cred){
+    list.push({ urls:"turn:staticauth.openrelay.metered.ca:3478",
+                username:user, credential:cred });
+    list.push({ urls:"turn:staticauth.openrelay.metered.ca:80?transport=tcp",
+                username:user, credential:cred });
+  }
+  list.push({ urls:"turn:turn.bistri.com:80",
+              username:"homeo", credential:"homeo" });
+  list.push({ urls:"turn:turn.anyfirewall.com:443?transport=tcp",
+              username:"webrtc", credential:"webrtc" });
   return list;
 }
 /* slow internet: awaaz pehle, video halki — judna ahem hai */
@@ -345,8 +390,12 @@ function setupPeer(){
   };
   pc.onconnectionstatechange = function(){
     if (ended) return;
-    if (pc.connectionState === "connected")
-      status("");
+    if (pc.connectionState === "connected"){
+      status("Call jud gayi ✓");
+      setTimeout(function(){
+        if (!ended && pc.connectionState === "connected") status("");
+      }, 4000);
+    }
     else if (pc.connectionState === "disconnected" || pc.connectionState === "failed")
       status("Connection kamzor hai… dobara jodne ki koshish ho rahi hai, intezar karen.");
   };
@@ -448,7 +497,7 @@ function poll(){
       else if (pc.connectionState !== "connected")
         status("Teacher se jud raha hai… internet slow ho to thodi dair lag sakti hai, intezar karen.");
     } else if (pc.connectionState !== "connected"){
-      status("Teacher ka intezar karen…");
+      status("Teacher ka intezar karen… ye page khula rakhen");
     }
     if (cr.code === 200){
       ((cr.json && cr.json.documents) || []).forEach(function(d){
@@ -470,6 +519,8 @@ function finish(text){
   if (ended) return;
   ended = true;
   clearTimeout(pollTimer); clearInterval(heartTimer);
+  if (tickWorker){ try { tickWorker.terminate(); } catch(e){} tickWorker = null; }
+  if (wakeLock){ try { wakeLock.release(); } catch(e){} wakeLock = null; }
   if (pc){ try { pc.close(); } catch(e){} }
   if (local) local.getTracks().forEach(function(t){ t.stop(); });
   $("call").style.display = "none";
