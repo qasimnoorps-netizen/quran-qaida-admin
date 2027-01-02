@@ -1697,7 +1697,7 @@ welcome.innerHTML =
  '<div class="qq-ic">📖</div>' +
  '<h1>ParhaDo</h1>' +
  '<div class="qq-urdu">نورانی قاعدہ و قرآن مجید</div>' +
- '<p>Laptop / computer ke liye desktop version <b>v5.28</b>. Ek option chunen.</p>' +
+ '<p>Laptop / computer ke liye desktop version <b>v5.29</b>. Ek option chunen.</p>' +
  '<button type="button" class="qq-free" id="qqFreeBtn">▶ Free Version<small>Noorani Qaida aur pehla poster FREE</small></button>' +
  '<div class="qq-or">ya</div>' +
  '<h2>Gmail se Login Karen</h2>' +
@@ -1745,7 +1745,7 @@ sidebar.id = "qqSidebar";
 sidebar.setAttribute("aria-label","Desktop menu");
 sidebar.innerHTML =
  '<div class="qq-logo">📖</div><h2>ParhaDo</h2>' +
- '<div class="qq-sub">Desktop Version v5.28<br>Highlight karke parhaen</div>' +
+ '<div class="qq-sub">Desktop Version v5.29<br>Highlight karke parhaen</div>' +
  '<button type="button" class="qq-nav" data-nav="start">🏠 Home</button>' +
  '<button type="button" class="qq-nav" data-nav="home">📚 Books</button>' +
  '<button type="button" class="qq-nav" data-nav="dashboard">🎓 Dashboard</button>' +
@@ -5008,7 +5008,7 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
     var m = $("posterMsg"); if (m) m.textContent = "Tasveer nahi lag saki, dobara koshish karen.";
   };
   function posterPng(){ var cv = $("posterCanvas"); return cv ? cv.toDataURL("image/png") : ""; }
-  /* ---------------- v5.28 Video Maker ----------------
+  /* ---------------- v5.29 Video Maker ----------------
      User apna toota phoota text likhta hai, app Day 21 style ki
      video banati hai. Awaaz user ki APNI AI Studio key se banti hai:
      key sirf isi device ke localStorage me rehti hai, kahin bheji
@@ -5031,7 +5031,7 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
       if (words.length) cards.push(words.join(" "));
     });
     if (!cards.length) cards = [raw];
-    return cards.slice(0,10).map(function(c, i){
+    return cards.slice(0,8).map(function(c, i){
       var urdu = /[\u0600-\u06FF]/.test(c);
       var head = urdu ? ("Step " + (i+1)) :
         c.replace(/[^A-Za-z0-9 ]/g,"").split(/\s+/).slice(0,5).join(" ");
@@ -5055,15 +5055,27 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
       var t = j.candidates[0].content.parts[0].text;
       var arr = JSON.parse(t);
       if (!Array.isArray(arr) || !arr.length) throw new Error("ai empty");
-      return arr.slice(0,10).map(function(c){
+      return arr.slice(0,8).map(function(c){
         return { headline:String(c.headline||"").slice(0,60),
                  urdu:String(c.urdu||""), spoken:String(c.urdu||"") };
       }).filter(function(c){ return c.urdu; });
     });
   }
 
-  /* ek card ki awaaz user ki key se (Charon) -> AudioBuffer */
-  function vmTts(key, text, actx){
+  /* v5.29: poori script ki EK hi TTS call (pehle har card alag call
+     thi, muft key ki roz ki had ek video me khatam ho jati thi aur
+     429 aa jata tha). Model wohi approved gemini-3.8-flash-tts,
+     awaaz Charon. Awaaz baad me khamoshi par kaat kar cards me
+     baanti jati hai. */
+  function vmTtsError(status){
+    if (status === 429) return new Error("Aaj ki muft awaaz wali had khatam ho gayi hai. " +
+      "Kal dobara koshish karen, ya dusri Gmail se nayi key bana kar laga len. " +
+      "Ab ek video me sirf ek hi call lagti hai, to had jaldi khatam nahi hogi.");
+    if (status === 400 || status === 401 || status === 403) return new Error(
+      "Key theek nahi lag rahi. AI Studio se nayi key bana kar dobara lagayen.");
+    return new Error("Awaaz nahi ban saki. Internet check karke dobara koshish karen.");
+  }
+  function vmTtsOnce(key, text, actx){
     return fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash-tts:generateContent", {
       method:"POST",
       headers:{ "Content-Type":"application/json", "x-goog-api-key":key },
@@ -5073,7 +5085,7 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
           speechConfig:{ voiceConfig:{ prebuiltVoiceConfig:{ voiceName:"Charon" } } } }
       })
     }).then(function(r){
-      if(!r.ok) return r.text().then(function(t){ throw new Error("TTS " + r.status + " " + t.slice(0,160)); });
+      if(!r.ok) return r.text().then(function(){ var e = vmTtsError(r.status); e.status = r.status; throw e; });
       return r.json();
     }).then(function(j){
       var part = j.candidates[0].content.parts[0].inlineData;
@@ -5087,6 +5099,52 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
       for (var k=0;k<n;k++) ch[k] = dv.getInt16(k*2, true) / 32768;
       return buf;
     });
+  }
+
+
+  /* ek lambi awaaz ko cards me baanto: khamoshi wali jagah par kaato,
+     khamoshi na mile to alfaaz ke hisab se */
+  function vmSplitBuffer(buf, cards, actx){
+    if (cards.length === 1) return [buf];
+    var ch = buf.getChannelData(0), rate = buf.sampleRate, n = ch.length;
+    var win = Math.floor(rate * 0.02), gaps = [], runStart = -1;
+    for (var i = 0; i + win <= n; i += win){
+      var sum = 0;
+      for (var j = i; j < i + win; j += 8) sum += ch[j] * ch[j];
+      var quiet = Math.sqrt(sum / (win / 8)) < 0.012;
+      if (quiet && runStart < 0) runStart = i;
+      if (!quiet && runStart >= 0){
+        if (i - runStart >= rate * 0.28 && runStart > rate * 0.3 && i < n - rate * 0.3)
+          gaps.push((runStart + i) / 2);
+        runStart = -1;
+      }
+    }
+    var totalChars = cards.reduce(function(a,c){ return a + c.spoken.length; }, 0) || 1;
+    var cuts = [], acc = 0, used = {};
+    for (var k = 0; k < cards.length - 1; k++){
+      acc += cards[k].spoken.length;
+      var expect = n * acc / totalChars, best = -1, bestD = 1e18;
+      gaps.forEach(function(g, gi){
+        if (used[gi]) return;
+        var d = Math.abs(g - expect);
+        if (d < bestD){ bestD = d; best = gi; }
+      });
+      if (best >= 0 && bestD < rate * 2.5){ used[best] = 1; cuts.push(gaps[best]); }
+      else cuts.push(expect);
+    }
+    cuts.sort(function(a,b){ return a - b; });
+    var bounds = [0].concat(cuts, [n]), out = [];
+    for (var m = 0; m < cards.length; m++){
+      var s = Math.floor(bounds[m]), e = Math.floor(bounds[m+1]);
+      /* kinaron ki khamoshi halki si kaat do */
+      while (s < e - rate * 0.2 && Math.abs(ch[s]) < 0.012) s += Math.floor(rate * 0.02);
+      while (e > s + rate * 0.2 && Math.abs(ch[e-1]) < 0.012) e -= Math.floor(rate * 0.02);
+      var len = Math.max(Math.floor(rate * 0.2), e - s);
+      var b = actx.createBuffer(1, len, rate);
+      b.getChannelData(0).set(ch.subarray(s, s + len));
+      out.push(b);
+    }
+    return out;
   }
 
   function vmRoundRect(c,x,y,w,h,r){
@@ -5286,15 +5344,22 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
         msg.textContent = cards.length + " cards ban gaye. Awaaz ban rahi hai…";
         var actx = new (window.AudioContext || window.webkitAudioContext)();
         if (actx.resume) actx.resume();
-        var buffers = [];
-        var chain = Promise.resolve();
-        cards.forEach(function(card, i){
-          chain = chain.then(function(){
-            msg.textContent = "Awaaz ban rahi hai… (" + (i+1) + "/" + cards.length + ")";
-            return vmTts(k, card.spoken, actx).then(function(b){ buffers[i] = b; });
+        msg.textContent = "Awaaz ban rahi hai… (ek hi call me poori video)";
+        var fullText = cards.map(function(c){ return c.spoken; }).join("۔\n");
+        function tryTts(retried){
+          return vmTtsOnce(k, fullText, actx).catch(function(err){
+            /* 429 kabhi minute wali had hoti hai: ek dafa ruk kar dobara */
+            if (err && err.status === 429 && !retried){
+              msg.textContent = "Had aa gayi hai, thodi dair ruk kar dobara koshish ho rahi hai…";
+              return new Promise(function(res){ setTimeout(res, 20000); })
+                .then(function(){ return tryTts(true); });
+            }
+            throw err;
           });
+        }
+        return tryTts(false).then(function(buf){
+          return { cards:cards, buffers:vmSplitBuffer(buf, cards, actx), actx:actx };
         });
-        return chain.then(function(){ return { cards:cards, buffers:buffers, actx:actx }; });
       })
       .then(function(res){
         msg.textContent = "Video record ho rahi hai… page khula rakhen.";
@@ -5308,8 +5373,8 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
         msg.textContent = "✅ Video tayyar hai! Save ya Share karen.";
       })
       .catch(function(err){
-        msg.textContent = "Masla aa gaya: " + (err && err.message ? err.message : err) +
-          " — key aur internet check karke dobara koshish karen.";
+        msg.textContent = "⚠️ " + (err && err.message ? err.message :
+          "Kuch masla aa gaya. Dobara koshish karen.");
       })
       .then(function(){ vmState.busy = false; });
     });
