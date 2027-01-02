@@ -1866,6 +1866,8 @@ function finishLogin(user, isFresh){
           sessionStorage.setItem("qq_entered","login");
         }catch(e){}
         hideWelcome(); updateSidebarUser();
+        /* v5.22: login hotay hi pending recordings/kitaben khud upload */
+        setTimeout(function(){ recSyncDesktop(false); maybeDriveBackup(false); }, 1500);
         loadMyBooksCache().then(function(){
           if(window.__authChanged) window.__authChanged(isFresh?"Login ho gaya ✓ Sab features khul gaye":undefined);
         });
@@ -2255,6 +2257,15 @@ function pickBookDesktop(name){
 function driveStatus(msg){ if(window.__driveStatus) window.__driveStatus(msg); }
 function ensureDriveToken(interactive){
   if(driveToken && Date.now()<driveTokenExp-60000) return Promise.resolve(driveToken);
+  /* v5.22: ek dafa ijazat mil jaye to token is session me yaad rehta hai,
+     page dobara khulne par bhi pending khud upload hota hai */
+  try {
+    var saved=JSON.parse(sessionStorage.getItem("qq_drive_token")||"null");
+    if(saved && saved.t && Date.now()<saved.exp-60000){
+      driveToken=saved.t; driveTokenExp=saved.exp;
+      return Promise.resolve(driveToken);
+    }
+  } catch(e){}
   if(!interactive) return Promise.reject(new Error("no-token"));
   var user=firebase.auth().currentUser;
   if(!user) return Promise.reject(new Error("login"));
@@ -2265,6 +2276,8 @@ function ensureDriveToken(interactive){
     var cred=r.credential;
     driveToken=(cred&&cred.accessToken)||"";
     driveTokenExp=Date.now()+55*60*1000;
+    try { sessionStorage.setItem("qq_drive_token",
+      JSON.stringify({t:driveToken,exp:driveTokenExp})); } catch(e){}
     if(!driveToken) throw new Error("drive-token");
     return driveToken;
   });
@@ -2523,6 +2536,14 @@ function recListDriveMerge(){
     });
   });
 }
+/* v5.22 auto-sync: internet wapas aye ya tab wapas khulay to pending
+   recordings aur kitaben khud upload — screen change/popup nahi */
+window.addEventListener("online", function(){
+  recSyncDesktop(false); maybeDriveBackup(false);
+});
+document.addEventListener("visibilitychange", function(){
+  if(!document.hidden){ recSyncDesktop(false); maybeDriveBackup(false); }
+});
 var recSyncBusy=false;
 function recSyncDesktop(interactive){
   if(!verifiedEmail || recSyncBusy) return Promise.resolve();
@@ -2549,7 +2570,11 @@ function recSyncDesktop(interactive){
   }).catch(function(){
     if(interactive)
       recStatusMsg("Drive se rabta nahi hua — Google ijazat/internet check karen. Recording is laptop par mehfooz hai, baad me khud upload ho jayegi.");
+    else
+      recStatusMsg("Drive ijazat ek dafa chahiye — \u201cDrive se Taza Karen\u201d dabayen, phir har recording internet miltay hi khud upload hogi.");
     recUpdated();
+    /* v5.22: khud dobara koshish */
+    setTimeout(function(){ recSyncDesktop(false); }, 60000);
   }).then(function(){ recSyncBusy=false; });
 }
 function recFetchDesktop(id, driveId){
@@ -8572,6 +8597,13 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
         window.AndroidAuth.recSync(!!interactive);
     } catch(e){}
   }
+  /* v5.22 auto-sync: internet wapas aye ya app screen par wapas aye
+     to pending recording khud upload — button dabana nahi parega,
+     screen change/popup bilkul nahi. */
+  window.addEventListener("online", function(){ recSyncDrive(false); });
+  document.addEventListener("visibilitychange", function(){
+    if (!document.hidden) recSyncDrive(false);
+  });
   window.__recUpdated = function(){
     if (state.view === "dashboard") renderRecordingsList();
   };
@@ -8794,6 +8826,14 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
     setTimeout(function(){
       renderRecordingsList();
       recSyncDrive(false); /* background, screen nahi badlegi */
+      /* v5.22: pending ho aur Drive ijazat na mili ho to wazeh ek-dafa note */
+      try {
+        if (window.AndroidAuth && window.AndroidAuth.recDriveState &&
+            window.AndroidAuth.recDriveState() === "consent")
+          status.textContent = "Drive ijazat ek dafa chahiye — upar " +
+            "\u201cDrive se Taza Karen\u201d dabayen, phir har recording " +
+            "internet miltay hi khud upload hogi.";
+      } catch(e){}
     }, 0);
     return wrap;
   }
@@ -8832,7 +8872,7 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
         sm.textContent = recFmtWhen(r.startedAt) + " · " +
           recFmtDur(r.durationSec) + " · " + recFmtSize(r.size) +
           " · " + String(r.ext || "").toUpperCase() + " · " +
-          (r.uploaded ? "Drive par save ✓" : "Drive upload baqi hai");
+          (r.uploaded ? "Drive par save ho gayi ✓" : "Drive upload baqi hai — internet miltay hi khud ho jayega");
         tx.appendChild(b); tx.appendChild(sm);
         var acts = document.createElement("div");
         acts.style.cssText = "display:flex;gap:6px;flex-wrap:wrap";
