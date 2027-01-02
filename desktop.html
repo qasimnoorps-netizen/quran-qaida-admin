@@ -7963,6 +7963,95 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
     return s;
   }
   function callLinkOf(code){ return CALL_BASE + "?r=" + code; }
+  /* v5.26: STUN ke sath muft TURN relay bhi — mobile data / band
+     network par seedha raasta na mile to relay se jud jata hai.
+     Credential waqt wala HMAC hai, khud banta hai (file:// par
+     crypto.subtle nahi milta is liye chhota SHA1 yahin hai). */
+  function callSha1(bytes){
+    function rol(n,b){ return (n<<b)|(n>>>(32-b)); }
+    var ml=bytes.length, words=[], i, t;
+    for(i=0;i<ml;i++) words[i>>2]=(words[i>>2]||0)|(bytes[i]<<(24-(i%4)*8));
+    words[ml>>2]=(words[ml>>2]||0)|(0x80<<(24-(ml%4)*8));
+    var total=((ml+9+63)>>6)<<4;
+    words[total-1]=ml*8;
+    var h0=0x67452301,h1=0xEFCDAB89,h2=0x98BADCFE,h3=0x10325476,h4=0xC3D2E1F0;
+    var w=new Array(80);
+    for(var b=0;b<total;b+=16){
+      for(t=0;t<16;t++) w[t]=words[b+t]|0;
+      for(t=16;t<80;t++) w[t]=rol(w[t-3]^w[t-8]^w[t-14]^w[t-16],1);
+      var a=h0,bb=h1,c=h2,d=h3,e=h4;
+      for(t=0;t<80;t++){
+        var f,k;
+        if(t<20){ f=(bb&c)|((~bb)&d); k=0x5A827999; }
+        else if(t<40){ f=bb^c^d; k=0x6ED9EBA1; }
+        else if(t<60){ f=(bb&c)|(bb&d)|(c&d); k=0x8F1BBCDC; }
+        else { f=bb^c^d; k=0xCA62C1D6; }
+        var tmp=(rol(a,5)+f+e+k+w[t])|0;
+        e=d; d=c; c=rol(bb,30); bb=a; a=tmp;
+      }
+      h0=(h0+a)|0; h1=(h1+bb)|0; h2=(h2+c)|0; h3=(h3+d)|0; h4=(h4+e)|0;
+    }
+    var out=[];
+    [h0,h1,h2,h3,h4].forEach(function(h){
+      for(var s=24;s>=0;s-=8) out.push((h>>>s)&255);
+    });
+    return out;
+  }
+  function callTurnCred(user){
+    var secret="openrelayprojectsecret", key=[], msg=[], i;
+    for(i=0;i<secret.length;i++) key.push(secret.charCodeAt(i)&255);
+    for(i=0;i<user.length;i++) msg.push(user.charCodeAt(i)&255);
+    if(key.length>64) key=callSha1(key);
+    while(key.length<64) key.push(0);
+    var ipad=key.map(function(x){ return x^0x36; });
+    var opad=key.map(function(x){ return x^0x5c; });
+    var mac=callSha1(opad.concat(callSha1(ipad.concat(msg))));
+    var bin=""; mac.forEach(function(x){ bin+=String.fromCharCode(x); });
+    return btoa(bin);
+  }
+  function callIceServers(){
+    var user=(Math.floor(Date.now()/1000)+86400)+":parhado";
+    var cred="";
+    try { cred=callTurnCred(user); } catch(e){}
+    var list=[
+      { urls:"stun:stun.l.google.com:19302" },
+      { urls:"stun:stun1.l.google.com:19302" },
+      { urls:"stun:stun2.l.google.com:19302" } ];
+    if(cred){
+      list.push({ urls:"turn:staticauth.openrelay.metered.ca:80",
+                  username:user, credential:cred });
+      list.push({ urls:"turn:staticauth.openrelay.metered.ca:443",
+                  username:user, credential:cred });
+      list.push({ urls:"turn:staticauth.openrelay.metered.ca:443?transport=tcp",
+                  username:user, credential:cred });
+      list.push({ urls:"turns:staticauth.openrelay.metered.ca:443?transport=tcp",
+                  username:user, credential:cred });
+    }
+    list.push({ urls:"turn:openrelay.metered.ca:80",
+                username:"openrelayproject", credential:"openrelayproject" });
+    list.push({ urls:"turn:openrelay.metered.ca:443?transport=tcp",
+                username:"openrelayproject", credential:"openrelayproject" });
+    return list;
+  }
+  /* slow internet: awaaz pehle, video halki — judna ahem hai */
+  function callLimitBitrate(pc){
+    try {
+      var vid=0;
+      pc.getSenders().forEach(function(s){
+        if(!s.track || !s.getParameters || !s.setParameters) return;
+        var p=s.getParameters();
+        if(!p.encodings || !p.encodings.length) p.encodings=[{}];
+        if(s.track.kind==="audio") p.encodings[0].maxBitrate=32000;
+        else {
+          vid++;
+          p.encodings[0].maxBitrate = vid===1 ? 140000 : 320000;
+          p.encodings[0].maxFramerate=15;
+        }
+        s.setParameters(p).catch(function(){});
+      });
+    } catch(e){}
+  }
+
   function fsPatch(segments, fields){
     var mask = Object.keys(fields).map(function(k){
       return "updateMask.fieldPaths=" + encodeURIComponent(k);
@@ -8306,11 +8395,11 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
   }
   function makePageStream(cs){
     var canvas = document.createElement("canvas");
-    canvas.width = 900; canvas.height = 1273;
+    canvas.width = 720; canvas.height = 1018;
     cs.pageCanvas = canvas;
     cs.pageImg = null; cs.pageImgSrc = ""; cs.pageImgOk = false;
     var stream = null;
-    try { stream = canvas.captureStream(10); } catch(e){ stream = null; }
+    try { stream = canvas.captureStream(8); } catch(e){ stream = null; }
     cs.pageStream = stream;
     drawPageCanvas(cs);
     cs.pageTimer = setInterval(function(){ drawPageCanvas(cs); }, 250);
@@ -8330,7 +8419,7 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
       im.onload = function(){
         cs.pageImg = im; cs.pageImgOk = true;
         if (im.naturalWidth && im.naturalHeight){
-          var h = Math.round(900 * im.naturalHeight / im.naturalWidth);
+          var h = Math.round(canvas.width * im.naturalHeight / im.naturalWidth);
           h = Math.max(700, Math.min(1800, h));
           if (Math.abs(canvas.height - h) > 4) canvas.height = h;
         }
@@ -8432,8 +8521,8 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
     /* camera/mic fori mangna shuru — link/room ke sath parallel, serial nahi */
     var mediaP = (navigator.mediaDevices && navigator.mediaDevices.getUserMedia)
       ? navigator.mediaDevices.getUserMedia({
-          video:{ facingMode:"user", width:{ ideal:640 }, height:{ ideal:480 },
-                  frameRate:{ ideal:24 } },
+          video:{ facingMode:"user", width:{ ideal:480 }, height:{ ideal:360 },
+                  frameRate:{ ideal:15 } },
           audio:true })
       : Promise.reject(new Error("no-media"));
     mediaP.catch(function(){});
@@ -8454,7 +8543,9 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
       var cs = callState = {
         st:st, code:code, pc:null, local:null, pageStream:null,
         session:Date.now() + "-" + Math.floor(Math.random() * 1e9),
-        offerSeq:0, seenCands:{}, pendingCands:[], pollTimer:null,
+        offerSeq:Date.now(), seenCands:{}, pendingCands:[], pollTimer:null,
+        startedAt:Date.now(), lastOfferAt:0, lastRestartAt:0,
+        answerSeenAt:0, studentSessionSeen:"",
         heartTimer:null, pageTimer:null, connectedAt:0, ended:false,
         remoteStream:null, rec:null, recOn:true
       };
@@ -8481,12 +8572,38 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
     });
   }
 
+  /* offer room me bhejo — pehli dafa bhi, retry (ICE restart) bhi.
+     offerSeq waqt par mabni hai: har naya offer purane se bara,
+     student dobara jawab deta hai, atka nahi rehta. */
+  function teacherSendOffer(cs, restart){
+    cs.offerSeq = Math.max(cs.offerSeq + 1, Date.now());
+    var seq = cs.offerSeq;
+    cs.lastOfferAt = Date.now();
+    cs.answerSeenAt = 0;
+    return cs.pc.createOffer(restart ? { iceRestart:true } : undefined)
+    .then(function(offer){
+      return cs.pc.setLocalDescription(offer).then(function(){ return offer; });
+    }).then(function(offer){
+      var fields = roomFields(cs.st, true);
+      fields.status = { stringValue:"teacher-waiting" };
+      fields.session = { stringValue:cs.session };
+      fields.teacherPresent = { booleanValue:true };
+      fields.teacherSeenAt = { timestampValue:nowIso() };
+      fields.recording = { booleanValue:false };
+      fields.offerSdp = { stringValue:offer.sdp };
+      fields.offerSeq = { integerValue:String(seq) };
+      fields.answerSdp = { stringValue:"" };
+      fields.answerSeq = { integerValue:"0" };
+      fields.pageStreamId = { stringValue:cs.pageStream ? cs.pageStream.id : "" };
+      fields.camStreamId = { stringValue:cs.local ? cs.local.id : "" };
+      fields.screenStreamId = { stringValue:"" };
+      fields.updatedAt = { timestampValue:nowIso() };
+      return fsPatch(["callRooms", cs.code], fields);
+    });
+  }
   function setupTeacherPeer(cs){
     var pc = cs.pc = window.__tpc = new RTCPeerConnection({
-      iceServers:[
-        { urls:"stun:stun.l.google.com:19302" },
-        { urls:"stun:stun1.l.google.com:19302" },
-        { urls:"stun:stun2.l.google.com:19302" } ],
+      iceServers:callIceServers(),
       bundlePolicy:"max-bundle", rtcpMuxPolicy:"require",
       iceCandidatePoolSize:4 });
     cs.local.getTracks().forEach(function(t){ pc.addTrack(t, cs.local); });
@@ -8494,6 +8611,7 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
       cs.pageStream.getVideoTracks().forEach(function(t){
         pc.addTrack(t, cs.pageStream);
       });
+    callLimitBitrate(pc);
     pc.onicecandidate = function(e){
       if (!e.candidate) return;
       fsFetch("POST", ["callRooms", cs.code, "tcands"], "", { fields:{
@@ -8505,7 +8623,8 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
       if (e.streams && e.streams[0]){
         cs.remoteStream = e.streams[0];
         $("callRemote").srcObject = e.streams[0];
-        if (cs.connectedAt) setTimeout(function(){ startRecording(cs); }, 0);
+        if (cs.connectedAt || cs.answerSeenAt)
+          setTimeout(function(){ startRecording(cs); }, 0);
       }
     };
     pc.onconnectionstatechange = function(){
@@ -8516,31 +8635,11 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
         /* call judte hi recording KHUD start, connect ko roke baghair */
         setTimeout(function(){ startRecording(cs); }, 0);
       } else if (pc.connectionState === "disconnected" || pc.connectionState === "failed"){
-        callStatus("Connection kamzor hai… dobara jodne ki koshish ho rahi hai.");
-        try { if (pc.restartIce) pc.restartIce(); } catch(e){}
+        /* v5.26: haar nahi — poll khud naya offer bhej kar dobara jodega */
+        callStatus("Connection kamzor hai… dobara jodne ki koshish ho rahi hai, intezar karen.");
       }
     };
-    /* offer bana kar room + offer EK hi PATCH me — serial round-trip khatam */
-    cs.offerSeq++;
-    var seq = cs.offerSeq;
-    return pc.createOffer().then(function(offer){
-      return pc.setLocalDescription(offer).then(function(){ return offer; });
-    }).then(function(offer){
-      var fields = roomFields(cs.st, true);
-      fields.status = { stringValue:"teacher-waiting" };
-      fields.session = { stringValue:cs.session };
-      fields.teacherPresent = { booleanValue:true };
-      fields.teacherSeenAt = { timestampValue:nowIso() };
-      fields.recording = { booleanValue:false };
-      fields.offerSdp = { stringValue:offer.sdp };
-      fields.offerSeq = { integerValue:String(seq) };
-      fields.answerSdp = { stringValue:"" };
-      fields.pageStreamId = { stringValue:cs.pageStream ? cs.pageStream.id : "" };
-      fields.camStreamId = { stringValue:cs.local ? cs.local.id : "" };
-      fields.screenStreamId = { stringValue:"" };
-      fields.updatedAt = { timestampValue:nowIso() };
-      return fsPatch(["callRooms", cs.code], fields);
-    }).then(function(r){
+    return teacherSendOffer(cs, false).then(function(r){
       if (r.code < 200 || r.code >= 300) throw new Error("room " + r.code);
       callStatus(cs.st.name + " ke join ka intezar hai…");
       /* purane candidates background me saaf, connect ko nahi rokte
@@ -8565,8 +8664,8 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
       if (cs.ended) return;
       Promise.resolve(pollTeacherRoom(cs)).catch(function(){}).then(function(){
         if (cs.ended) return;
-        var fast = !cs.pc || !cs.pc.remoteDescription;
-        scheduleTeacherPoll(cs, fast ? 300 : 2000);
+        var fast = !cs.pc || cs.pc.connectionState !== "connected";
+        scheduleTeacherPoll(cs, fast ? 500 : 2000);
       });
     }, delay);
   }
@@ -8603,15 +8702,39 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
           var ansSeq = fvInt(f.answerSeq);
           if (ans && ansSeq === cs.offerSeq &&
               cs.pc.signalingState === "have-local-offer"){
-            if (!cs.connectedAt) cs.connectedAt = Date.now();
-            callStatus("");
+            cs.answerSeenAt = Date.now();
+            callStatus(cs.st.name + " se jud raha hai… thoda intezar karen.");
             cs.pc.setRemoteDescription({ type:"answer", sdp:ans }).then(function(){
               var q = cs.pendingCands; cs.pendingCands = [];
               q.forEach(function(c){ cs.pc.addIceCandidate(c).catch(function(){}); });
-              setTimeout(function(){ startRecording(cs); }, 0);
+              if (cs.remoteStream)
+                setTimeout(function(){ startRecording(cs); }, 0);
             }).catch(function(){});
           } else if (fvBool(f.studentPresent) && !cs.connectedAt){
             callStatus(cs.st.name + " join ho raha hai…");
+          }
+          /* v5.26 retry: student samne hai lekin media nahi juda to
+             har 25s khud naya offer — slow internet par bhi koshish
+             jari, jaldi haar nahi. Student dobara join kare (naya
+             session) to fori naya offer. */
+          var stuSess = fvStr(f.studentSession);
+          var stuSeen = f.studentSeenAt && f.studentSeenAt.timestampValue;
+          var stuFresh = fvBool(f.studentPresent) && stuSeen &&
+            (Date.now() - new Date(stuSeen).getTime() < 90000);
+          var stuNew = stuSess && cs.studentSessionSeen &&
+            stuSess !== cs.studentSessionSeen;
+          if (stuSess) cs.studentSessionSeen = stuSess;
+          if (!cs.ended && cs.pc &&
+              cs.pc.connectionState !== "connected" && stuFresh){
+            var nowMs = Date.now();
+            if ((stuNew && nowMs - cs.lastOfferAt > 3000) ||
+                (nowMs - cs.lastOfferAt > 25000 &&
+                 nowMs - cs.lastRestartAt > 25000)){
+              cs.lastRestartAt = nowMs;
+              callStatus(cs.st.name +
+                " se judne ki dobara koshish ho rahi hai… intezar karen.");
+              teacherSendOffer(cs, true).catch(function(){});
+            }
           }
         }
       }
