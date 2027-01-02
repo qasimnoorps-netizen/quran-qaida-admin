@@ -3180,6 +3180,8 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
   /* true = back app ke andar handle ho gaya, false = pehli screen hai */
   function navBack(){
     var el;
+    el = $("linkBoxSheet");
+    if (el){ el.remove(); return true; }
     el = $("confirmSheet");
     if (el && el.style.display === "flex"){ closeConfirm(false); return true; }
     el = $("editSheet");
@@ -3222,6 +3224,7 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
     document.addEventListener("keydown", function(e){
       if (e.key !== "Escape" && e.keyCode !== 27) return;
       var t = e.target;
+      if ($("linkBoxSheet")){ navBack(); return; }
       if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT")){
         t.blur(); return;
       }
@@ -7508,7 +7511,7 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
       { id:"calllink", type:"buttons", buttons:[
         { text:"🔄 Naya Calling Link", fn:function(){
             askConfirm("Naya link banayen?", "Purana link band ho jayega, student ko naya link bhejna hoga.", function(){
-              regenerateCallLink(st).then(function(){ toast("Naya link ban gaya ✓ Link Bhejen se bhej den"); })
+              regenerateCallLink(st).then(function(){ toast("Naya link ban gaya ✓ Link Copy se copy kar len"); })
               .catch(function(){ toast("Naya link nahi bana, internet check karen"); });
             });
           } },
@@ -7663,10 +7666,18 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
       var linkB = document.createElement("button");
       linkB.type = "button"; linkB.className = "dash-btn ghost";
       linkB.style.cssText = "min-height:56px;font-size:15px";
-      linkB.textContent = "🔗 Link Bhejen";
-      linkB.setAttribute("aria-label", st.name + " ka calling link bhejen");
-      linkB.addEventListener("click", function(e){ e.stopPropagation(); shareCallLink(st); });
-      callRow.appendChild(callB); callRow.appendChild(linkB);
+      linkB.textContent = "🔗 Link Copy";
+      linkB.setAttribute("aria-label", st.name + " ka calling link copy karen");
+      linkB.title = "Click karte hi calling link copy ho jayega";
+      linkB.addEventListener("click", function(e){ e.stopPropagation(); copyCallLink(st); });
+      var waB = document.createElement("button");
+      waB.type = "button"; waB.className = "dash-btn ghost";
+      waB.style.cssText = "min-height:56px;min-width:52px;font-size:20px;padding:0 8px";
+      waB.textContent = "💬";
+      waB.setAttribute("aria-label", st.name + " ko WhatsApp par link bhejen");
+      waB.title = "WhatsApp par link bhejen";
+      waB.addEventListener("click", function(e){ e.stopPropagation(); whatsappCallLink(st); });
+      callRow.appendChild(callB); callRow.appendChild(linkB); callRow.appendChild(waB);
       acts.appendChild(callRow);
       var smallRow = document.createElement("div");
       smallRow.style.cssText = "display:flex;gap:6px;flex-wrap:wrap";
@@ -8045,36 +8056,131 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
       : Promise.resolve({ code:200 });
     return p.then(function(){ return saveStudentCall(st, "", false); });
   }
+  /* v5.24: copy ka har tareeqa, aur kamyabi ki tasdeeq.
+     Web/desktop iframe me clipboard ijazat na ho to pehle copy
+     chup chaap fail ho jata tha — ab jhoota pegham nahi ayega. */
   function fallbackCopy(text){
     var ta = document.createElement("textarea");
-    ta.value = text; ta.style.position = "fixed"; ta.style.opacity = "0";
-    document.body.appendChild(ta); ta.select();
-    try { document.execCommand("copy"); } catch(e){}
+    ta.value = text;
+    ta.setAttribute("readonly", "");
+    ta.style.cssText = "position:fixed;top:0;left:0;width:2em;height:2em;" +
+      "padding:0;border:0;outline:0;box-shadow:none;background:transparent;opacity:.01";
+    document.body.appendChild(ta);
+    ta.focus(); ta.select();
+    try { ta.setSelectionRange(0, text.length); } catch(e){}
+    var ok = false;
+    try { ok = document.execCommand("copy"); } catch(e){ ok = false; }
     ta.remove();
+    return !!ok;
   }
-  /* ek hi button: link bhejen (mobile share sheet / desktop copy) */
-  function shareCallLink(st){
+  function copyTextNow(text){
+    /* mobile app: native clipboard sab se pakka hai */
+    try {
+      if (window.AndroidAuth && AndroidAuth.copyText)
+        return Promise.resolve(!!AndroidAuth.copyText(text));
+    } catch(e){}
+    if (navigator.clipboard && navigator.clipboard.writeText){
+      return navigator.clipboard.writeText(text).then(
+        function(){ return true; },
+        function(){ return fallbackCopy(text); });
+    }
+    return Promise.resolve(fallbackCopy(text));
+  }
+  function callLinkText(st, link){
+    return "Assalam-o-Alaikum " + st.name +
+      ", sabaq ke liye is link par click karke video call join karen: " + link;
+  }
+  function withCallLink(st, fn){
     if (!teacherEmail()){ lockGate("Video call login se khulegi 🔒"); return; }
     ensureCallLink(st).then(function(code){
       if (!code){ toast("Link band hai — Edit me ja kar naya link banayen"); return; }
-      var link = callLinkOf(code);
-      var text = "Assalam-o-Alaikum " + st.name +
-        ", sabaq ke liye is link par click karke video call join karen: " + link;
-      if (navigator.share){
-        navigator.share({ title:"Video Call — " + st.name, text:text })
-          .catch(function(){});
-      } else if (navigator.clipboard && navigator.clipboard.writeText){
-        navigator.clipboard.writeText(link).then(
-          function(){ toast("Link copy ho gaya ✓ student ko bhej den"); },
-          function(){ fallbackCopy(link); toast("Link copy ho gaya ✓ student ko bhej den"); });
-      } else {
-        fallbackCopy(link);
-        toast("Link copy ho gaya ✓ student ko bhej den");
-      }
+      fn(callLinkOf(code));
     }).catch(function(){
       toast("Link nahi bana — internet check karke dobara koshish karen");
     });
   }
+  /* click karte hi link copy ho jay; na ho to link box me dikhe */
+  function copyCallLink(st){
+    withCallLink(st, function(link){
+      copyTextNow(link).then(function(ok){
+        if (ok) toast("Link copy ho gaya ✓");
+        else showLinkBox(st, link);
+      });
+    });
+  }
+  /* WhatsApp par bhejna bhi rahe */
+  function whatsappCallLink(st){
+    withCallLink(st, function(link){
+      var text = callLinkText(st, link);
+      try {
+        if (window.AndroidAuth && AndroidAuth.whatsappText &&
+            AndroidAuth.whatsappText(text)) return;
+      } catch(e){}
+      var url = "https://wa.me/?text=" + encodeURIComponent(text);
+      var w = null;
+      try { w = window.open(url, "_blank"); } catch(e){}
+      if (!w){
+        copyTextNow(link).then(function(ok){
+          if (ok) toast("Link copy ho gaya ✓ WhatsApp me paste kar den");
+          else showLinkBox(st, link);
+        });
+      }
+    });
+  }
+  /* copy na ho sakay to link ek box me — select karke copy karen */
+  function showLinkBox(st, link){
+    var old = $("linkBoxSheet"); if (old) old.remove();
+    var sheet = document.createElement("div");
+    sheet.id = "linkBoxSheet";
+    sheet.style.cssText = "position:fixed;inset:0;z-index:1400;display:flex;" +
+      "align-items:center;justify-content:center;background:rgba(4,32,26,.55);padding:18px";
+    var card = document.createElement("div");
+    card.style.cssText = "background:#fff;border-radius:20px;padding:20px;" +
+      "width:100%;max-width:440px;box-shadow:0 18px 50px rgba(0,0,0,.35)";
+    var h = document.createElement("div");
+    h.style.cssText = "font-size:19px;font-weight:900;color:#063d27;margin-bottom:6px";
+    h.textContent = st.name + " ka video call link";
+    var p = document.createElement("div");
+    p.style.cssText = "font-size:14px;color:#3d5a50;margin-bottom:12px;line-height:1.5";
+    p.textContent = "Link par click karen, select ho jayega — phir copy karke student ko bhej den.";
+    var inp = document.createElement("input");
+    inp.type = "text"; inp.readOnly = true; inp.value = link; inp.id = "linkBoxInput";
+    inp.style.cssText = "width:100%;box-sizing:border-box;padding:13px 12px;font-size:14px;" +
+      "border:2px solid #0b6b4f;border-radius:12px;background:#f2f8f4;color:#063d27";
+    inp.addEventListener("click", function(){ inp.focus(); inp.select(); });
+    inp.addEventListener("focus", function(){ inp.select(); });
+    var row = document.createElement("div");
+    row.style.cssText = "display:flex;gap:8px;margin-top:14px;flex-wrap:wrap";
+    var copyB = document.createElement("button");
+    copyB.type = "button"; copyB.className = "dash-btn gold";
+    copyB.style.cssText = "flex:1;min-height:52px;font-size:16px";
+    copyB.textContent = "🔗 Link Copy";
+    copyB.addEventListener("click", function(){
+      copyTextNow(link).then(function(ok){
+        if (ok){ toast("Link copy ho gaya ✓"); sheet.remove(); }
+        else { inp.focus(); inp.select(); toast("Link select ho gaya hai — Ctrl+C dabayen"); }
+      });
+    });
+    var waB = document.createElement("button");
+    waB.type = "button"; waB.className = "dash-btn ghost";
+    waB.style.cssText = "flex:1;min-height:52px;font-size:16px";
+    waB.textContent = "💬 WhatsApp";
+    waB.addEventListener("click", function(){ sheet.remove(); whatsappCallLink(st); });
+    var closeB = document.createElement("button");
+    closeB.type = "button"; closeB.className = "dash-btn ghost";
+    closeB.style.cssText = "min-height:52px;font-size:16px;padding:0 18px";
+    closeB.textContent = "Band";
+    closeB.addEventListener("click", function(){ sheet.remove(); });
+    row.appendChild(copyB); row.appendChild(waB); row.appendChild(closeB);
+    card.appendChild(h); card.appendChild(p); card.appendChild(inp); card.appendChild(row);
+    sheet.appendChild(card);
+    sheet.addEventListener("click", function(e){ if (e.target === sheet) sheet.remove(); });
+    document.body.appendChild(sheet);
+    setTimeout(function(){ try { inp.focus(); inp.select(); } catch(e){} }, 60);
+  }
+  window.__copyCallLink = copyCallLink;
+  window.__whatsappCallLink = whatsappCallLink;
+  window.__showLinkBox = showLinkBox;
 
   /* ---------- teacher call: sirf floating gol icon, koi patti nahi ---------- */
   function callUiEl(){
