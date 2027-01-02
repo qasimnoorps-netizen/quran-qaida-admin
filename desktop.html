@@ -1697,7 +1697,7 @@ welcome.innerHTML =
  '<div class="qq-ic">📖</div>' +
  '<h1>ParhaDo</h1>' +
  '<div class="qq-urdu">نورانی قاعدہ و قرآن مجید</div>' +
- '<p>Laptop / computer ke liye desktop version <b>v5.30</b>. Ek option chunen.</p>' +
+ '<p>Laptop / computer ke liye desktop version <b>v5.31</b>. Ek option chunen.</p>' +
  '<button type="button" class="qq-free" id="qqFreeBtn">▶ Free Version<small>Noorani Qaida aur pehla poster FREE</small></button>' +
  '<div class="qq-or">ya</div>' +
  '<h2>Gmail se Login Karen</h2>' +
@@ -1745,7 +1745,7 @@ sidebar.id = "qqSidebar";
 sidebar.setAttribute("aria-label","Desktop menu");
 sidebar.innerHTML =
  '<div class="qq-logo">📖</div><h2>ParhaDo</h2>' +
- '<div class="qq-sub">Desktop Version v5.30<br>Highlight karke parhaen</div>' +
+ '<div class="qq-sub">Desktop Version v5.31<br>Highlight karke parhaen</div>' +
  '<button type="button" class="qq-nav" data-nav="start">🏠 Home</button>' +
  '<button type="button" class="qq-nav" data-nav="home">📚 Books</button>' +
  '<button type="button" class="qq-nav" data-nav="dashboard">🎓 Dashboard</button>' +
@@ -5008,7 +5008,7 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
     var m = $("posterMsg"); if (m) m.textContent = "Tasveer nahi lag saki, dobara koshish karen.";
   };
   function posterPng(){ var cv = $("posterCanvas"); return cv ? cv.toDataURL("image/png") : ""; }
-  /* ---------------- v5.30 Video Maker ----------------
+  /* ---------------- v5.31 Video Maker ----------------
      User apna toota phoota text likhta hai, app Day 21 style ki
      video banati hai. Awaaz user ki APNI AI Studio key se banti hai:
      key sirf isi device ke localStorage me rehti hai, kahin bheji
@@ -5045,9 +5045,11 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
     var prompt = "Tum ek Urdu video script writer ho. Neeche user ka toota phoota text hai. " +
       "Isay proper, saaf script me badal kar 4 se 8 cards banao. Har card: headline (Roman Urdu, 3-6 alfaaz), " +
       "urdu (Urdu script me wohi jumla jo bola jayega, 8-16 alfaaz), " +
-      "graphic (card ke topic se sab se relevant ek lafz in me se: quran, masjid, dua, taleem, bache, mobile, computer, paisa, business, sehat, khana, safar, ghar, waqt, kamyabi, growth, share, video, qudrat, khel, idea), " +
-      "items (topic se relevant 2-4 chhote boxes: Urdu harf, lafz ya number, har ek zyada se zyada 12 harf, jese tajweed me haroof ke boxes), " +
-      "misal (ek chhoti si misal Urdu me, ya khaali). " +
+      "graphic (card ke ASAL topic se sab se relevant ek lafz in me se: tajweed, quran, masjid, dua, taleem, bache, mobile, computer, paisa, business, sehat, khana, safar, ghar, waqt, kamyabi, growth, share, video, qudrat, khel, idea. " +
+      "Noon sakin/tanween/izhar/idgham/iqlab/ikhfa jaisay qawaid par tajweed chuno, taleem sirf school/class/kitab parhane par chuno), " +
+      "items (2-4 chhote boxes jo user ke text/card ke ASAL alfaaz ya haroof hon, har ek zyada se zyada 12 harf. " +
+      "Tajweed me wahi haroof/qawaid jo text me hain, jese izhar par ء ہ ع ح غ خ. Text se bahir ki cheez box me na dalo), " +
+      "misal (text se li hui ek chhoti si misal Urdu me, ya khaali). " +
       "Pehla card hook ho, aakhri card me share/comment ki dawat ho. " +
       "Sirf JSON array wapas karo, koi aur text nahi: [{\"headline\":\"...\",\"urdu\":\"...\",\"graphic\":\"...\",\"items\":[\"...\"],\"misal\":\"...\"}]\n\nText:\n" + text;
     return fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent", {
@@ -5064,7 +5066,8 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
         return { headline:String(c.headline||"").slice(0,60),
                  urdu:String(c.urdu||""), spoken:String(c.urdu||""),
                  graphic:String(c.graphic||"").toLowerCase().trim(),
-                 items:Array.isArray(c.items) ? c.items.slice(0,4).map(function(x){ return String(x).slice(0,16); }).filter(Boolean) : [],
+                 items:vmItemsFor({ headline:String(c.headline||""), urdu:String(c.urdu||""),
+                   items:Array.isArray(c.items) ? c.items.slice(0,4).map(function(x){ return String(x).slice(0,16); }).filter(Boolean) : [] }),
                  misal:String(c.misal||"").slice(0,60) };
       }).filter(function(c){ return c.urdu; });
     });
@@ -5170,60 +5173,130 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
   }
 
 
-  /* ---------------- v5.30 AI touch: relevant graphics + animation ----------------
+  /* ---------------- v5.31 AI touch: relevant graphics + animation ----------------
      Har card ke topic se milti julti flat 2D illustration app ke andar
      canvas par draw hoti hai (AI image nahi, free quota 0 hai).
      Topic pehchan: AI script har card ke liye graphic bhi chunti hai,
      warna headline+text ke alfaaz se khud pehchana jata hai. */
-  var VM_GRAPHICS = ["quran","masjid","dua","taleem","bache","mobile","computer",
+  var VM_GRAPHICS = ["tajweed","quran","masjid","dua","taleem","bache","mobile","computer",
     "paisa","business","sehat","khana","safar","ghar","waqt","kamyabi","growth",
-    "share","video","qudrat","khel","idea","star"];
-  function vmGraphicFor(card, idx){
-    if (card && VM_GRAPHICS.indexOf(card.graphic) > -1) return card.graphic;
-    var s = ((card && card.headline) || "") + " " + ((card && card.urdu) || "");
-    var low = " " + s.toLowerCase() + " ";
-    var rules = [
-      ["masjid", /masjid|namaz|azan|مسجد|نماز|اذان/],
-      ["dua", /dua|tasbeeh|zikr|dhikr|دعا|تسبیح|ذکر|رمضان|ramadan|roza|روزہ|eid|عید/],
-      ["quran", /quran|qaida|tilawat|hifz|tajweed|islam|deen|قرآن|قاعدہ|تلاوت|حفظ|تجوید|اسلام|دین|سورہ|آیت/],
-      ["bache", /bach|kids|child|beta|beti|بچ|بیٹا|بیٹی|کھلونا/],
-      ["taleem", /taleem|parh|seekh|school|teacher|ustad|student|kitab|ilm|course|class|lesson|sabaq|تعلیم|پڑھ|سیکھ|استاد|شاگرد|کتاب|علم|سبق|درس/],
-      ["computer", /computer|ai |artificial|software|app ban|website|internet|online kaam|کمپیوٹر|ویب|انٹرنیٹ|سافٹ/],
-      ["video", /video|youtube|reel|recording|camera|ویڈیو|یوٹیوب|کیمرہ|ریکارڈ/],
-      ["mobile", /mobile|phone|whatsapp|call|فون|موبائل|واٹس|کال/],
-      ["share", /share|comment|follow|subscribe|dost|logon|شیئر|کمنٹ|فالو|دوست|لوگ/],
-      ["paisa", /paisa|fee|fees|qeemat|price|rupee|rupay|kamai|income|salary|پیس|فیس|قیمت|روپ|کمائی|تنخواہ/],
-      ["business", /business|karobar|dukan|shop|sale|marketing|grahak|customer|کاروبار|دکان|فروخت|گاہک/],
-      ["sehat", /sehat|health|bimari|dawa|doctor|exercise|wazan|صحت|بیماری|دوا|ڈاکٹر|ورزش|وزن/],
-      ["khana", /khana|food|recipe|pakwan|chai|کھانا|پکوان|چائے|دستر/],
-      ["safar", /safar|travel|journey|gaari|car|jahaz|سفر|گاڑی|جہاز|راست/],
-      ["ghar", /ghar|family|maa|baap|walid|rishta|shadi|گھر|خاندان|ماں|باپ|والد|رشت|شادی/],
-      ["waqt", /waqt|time|roz|daily|routine|subah|schedule|وقت|روز|صبح|معمول/],
-      ["khel", /khel|cricket|football|sport|match|کھیل|کرکٹ|فٹ|میچ/],
-      ["qudrat", /qudrat|nature|darakht|pani|barish|mausam|قدرت|درخت|پانی|بارش|موسم|پھول/],
-      ["growth", /growth|barh|taraqqi|mehnat|mustaqil|habit|adat|ترقی|محنت|عادت|بڑھ/],
-      ["kamyabi", /kamyab|success|jeet|manzil|khwab|goal|کامیاب|جیت|منزل|خواب|مقصد/]
-    ];
-    for (var i = 0; i < rules.length; i++)
-      if (rules[i][1].test(low) || rules[i][1].test(s)) return rules[i][0];
-    return ["idea","star","growth","kamyabi"][(idx || 0) % 4];
+    "share","video","qudrat","khel","idea","star","words"];
+  /* Urdu airaab/hamza farq khatam karke match karo */
+  function vmNorm(s){
+    return String(s || "").toLowerCase()
+      .replace(/[\u064B-\u0652\u0670\u0640\u200C\u200D]/g, "")
+      .replace(/ي/g, "ی").replace(/ك/g, "ک").replace(/ة/g, "ہ")
+      .replace(/[۔،.!?؟:;()\[\]"'«»]/g, " ");
   }
-
-  /* local fallback boxes: text ke ahem alfaaz/number boxes ban jayen */
-  function vmLocalItems(text){
-    var words = String(text||"").replace(/[۔،.!?؟:;"]/g, " ").split(/\s+/).filter(Boolean);
-    var stop = { "hai":1,"hain":1,"aur":1,"me":1,"se":1,"ko":1,"ka":1,"ki":1,"ke":1,
-      "ہے":1,"ہیں":1,"اور":1,"میں":1,"سے":1,"کو":1,"کا":1,"کی":1,"کے":1,"یہ":1,"وہ":1 };
-    var seen = {}, out = [];
-    words.forEach(function(w){
-      if (out.length >= 4) return;
-      if (stop[w] || seen[w]) return;
-      if (!/\d/.test(w) && w.length < 4) return;
-      seen[w] = 1; out.push(w.slice(0, 14));
+  /* har topic ke khaas alfaaz (Urdu + Roman). Pehle khaas/mazboot,
+     aakhir me aam kamzor alfaaz — score se faisla hota hai, is liye
+     "parhen" jaisa aam lafz tajweed/quran ko hara nahi sakta. */
+  var VM_TOPIC_WORDS = [
+    ["tajweed", ["نون ساکن","تنوین","اظہار","ادغام","اقلاب","اخفاء","اخفا","غنہ","حروف حلقی","یرملون","تجوید","مخارج","قلقلہ","وقف","سکتہ","مد لازم","حروف تہجی","noon sakin","tanween","izhar","idgham","iqlab","ikhfa","ghunna","tajweed","makhraj","qalqala"]],
+    ["quran", ["قرآن","قاعدہ","قاعدے","نورانی","مدنی قاعدہ","تلاوت","حفظ","سورہ","آیت","آیتوں","حافظ","قاری","quran","qaida","noorani","tilawat","hifz","surah","ayat"]],
+    ["masjid", ["مسجد","نماز","اذان","امام","جماعت","masjid","namaz","azan"]],
+    ["dua", ["دعا","تسبیح","ذکر","رمضان","روزہ","عید","استغفار","درود","dua","tasbeeh","zikr","ramadan","roza","eid"]],
+    ["sehat", ["صحت","بیماری","دوا","دوائی","ڈاکٹر","ورزش","وزن","بخار","کھانسی","ہسپتال","خوراک","نیند","sehat","health","bimari","dawa","doctor","exercise","wazan"]],
+    ["paisa", ["پیسہ","پیسے","فیس","قیمت","روپے","کمائی","تنخواہ","قرض","بچت","خرچ","منافع","paisa","fee","fees","qeemat","price","rupee","kamai","salary","qarz","bachat"]],
+    ["business", ["کاروبار","دکان","فروخت","گاہک","مارکیٹ","business","karobar","dukan","shop","sale","marketing","customer"]],
+    ["mobile", ["موبائل","فون","واٹس ایپ","کال","mobile","phone","whatsapp"]],
+    ["computer", ["کمپیوٹر","ویب سائٹ","انٹرنیٹ","سافٹ ویئر","computer","website","internet","software","online kaam"]],
+    ["video", ["ویڈیو","یوٹیوب","کیمرہ","ریکارڈنگ","video","youtube","reel","camera","recording"]],
+    ["khana", ["کھانا","پکوان","چائے","دستر خوان","روٹی","سالن","khana","food","recipe","chai"]],
+    ["safar", ["سفر","گاڑی","جہاز","راستہ","منزل کا سفر","safar","travel","journey","jahaz"]],
+    ["ghar", ["گھر","خاندان","ماں","باپ","والدین","رشتہ","شادی","ghar","family","maa","baap","shadi"]],
+    ["khel", ["کھیل","کرکٹ","فٹ بال","میچ","khel","cricket","football","match"]],
+    ["qudrat", ["قدرت","درخت","پانی","بارش","موسم","پھول","چاند","سورج","qudrat","nature","darakht","barish","mausam"]],
+    ["bache", ["بچے","بچوں","بیٹا","بیٹی","کھلونا","bachay","bachon","kids","child"]],
+    ["taleem", ["تعلیم","استاد","شاگرد","کتاب","سبق","درس","اسکول","taleem","teacher","ustad","student","kitab","sabaq","school","course","class","lesson"]],
+    ["share", ["شیئر","کمنٹ","فالو","share","comment","follow","subscribe"]],
+    ["waqt", ["وقت","صبح","معمول","waqt","routine","schedule"]],
+    ["growth", ["ترقی","محنت","عادت","taraqqi","mehnat","adat","habit","growth"]],
+    ["kamyabi", ["کامیابی","جیت","خواب","مقصد","kamyabi","success","jeet","khwab","goal"]]
+  ];
+  /* kamzor aam alfaaz: sirf halka score, khaas topic ko na harayen */
+  var VM_WEAK = { taleem:["پڑھ","سیکھ","علم","parh","seekh","ilm"],
+    waqt:["روز","roz","daily","time"], share:["دوست","لوگ","dost","logon"],
+    growth:["بڑھ","barh"], kamyabi:["منزل","manzil"], ghar:["رشت","rishta"] };
+  function vmTopicScores(card){
+    var raw = ((card && card.headline) || "") + " " + ((card && card.urdu) || "") + " " +
+      (((card && card.items) || []).join(" ")) + " " + ((card && card.misal) || "");
+    var t = " " + vmNorm(raw) + " ", scores = {};
+    VM_TOPIC_WORDS.forEach(function(pair){
+      var sc = 0;
+      pair[1].forEach(function(w){
+        if (t.indexOf(vmNorm(w)) > -1) sc += (w.indexOf(" ") > -1 ? 6 : 4);
+      });
+      (VM_WEAK[pair[0]] || []).forEach(function(w){
+        if (t.indexOf(vmNorm(w)) > -1) sc += 1;
+      });
+      if (sc) scores[pair[0]] = sc;
     });
+    return scores;
+  }
+  function vmGraphicFor(card, idx){
+    var scores = vmTopicScores(card), best = "", bestSc = 0;
+    Object.keys(scores).forEach(function(k){
+      if (scores[k] > bestSc){ bestSc = scores[k]; best = k; }
+    });
+    var ai = (card && VM_GRAPHICS.indexOf(card.graphic) > -1) ? card.graphic : "";
+    /* mazboot topic text se mile to AI ki graphic override ho jaye */
+    if (bestSc >= 4) return best;
+    if (ai && ai !== "idea" && ai !== "star") return ai;
+    /* sirf kamzor aam lafz mila ho to topic nahi mana jata */
+    /* topic samajh na aye: generic sajawat nahi, text ke alfaaz */
+    return "words";
+  }
+  /* boxes: AI ke items sirf tab jab text ke asal alfaaz/haroof hon */
+  var VM_KNOWN_ITEMS = ["اظہار","ادغام","اقلاب","اخفاء","اخفا","تنوین","غنہ","نون ساکن","تجوید","قلقلہ","وقف"];
+  function vmItemsFor(card){
+    var text = vmNorm(((card && card.headline) || "") + " " + ((card && card.urdu) || ""));
+    var items = ((card && card.items) || []).filter(function(it){
+      var n = vmNorm(it).trim();
+      if (!n) return false;
+      if (n.length === 1) return true;               /* ek harf wala box */
+      if (VM_KNOWN_ITEMS.indexOf(String(it).trim()) > -1) return true;
+      if (/^\d+$/.test(n) || /^rs\s?\d+$/i.test(n)) return true;
+      return text.indexOf(n) > -1;                    /* text ka asal lafz */
+    });
+    if (items.length >= 2) return items.slice(0, 4);
+    var local = vmLocalItems(((card && card.urdu) || "") + " " + ((card && card.headline) || ""));
+    var merged = items.concat(local.filter(function(x){ return items.indexOf(x) < 0; }));
+    return merged.slice(0, 4);
+  }
+  /* local fallback boxes: pehle khaas ibaratein, phir ahem alfaaz */
+  function vmLocalItems(text){
+    var raw = String(text || "");
+    var phrases = ["نون ساکن","حروف حلقی","حروف یرملون","حروف تہجی","نورانی قاعدہ","مدنی قاعدہ"];
+    var out = [], seen = {};
+    phrases.forEach(function(p){
+      if (out.length < 4 && vmNorm(raw).indexOf(vmNorm(p)) > -1 && !seen[p]){
+        seen[p] = 1; out.push(p);
+        p.split(/\s+/).forEach(function(w){ seen[w] = 1; });
+      }
+    });
+    var words = raw.replace(/[۔،.!?؟:;()\[\]"']/g, " ").split(/\s+/).filter(Boolean);
+    var stop = { "hai":1,"hain":1,"aur":1,"me":1,"se":1,"ko":1,"ka":1,"ki":1,"ke":1,
+      "ہے":1,"ہیں":1,"اور":1,"میں":1,"سے":1,"کو":1,"کا":1,"کی":1,"کے":1,"یہ":1,"وہ":1,
+      "بعد":1,"کر":1,"ہو":1,"تو":1,"بھی":1,"اس":1,"ان":1,"ایک":1,"گے":1,"گی":1,"گا":1,
+      "جائے":1,"جائیں":1,"آ":1,"پر":1,"نے":1,"جو":1,"کہ":1,"نہ":1,"اگر":1,"پھر":1,
+      "step":1,"Step":1 };
+    /* khaas alfaaz pehle (tajweed/quran waghera), phir lambay alfaaz */
+    var known = {};
+    VM_TOPIC_WORDS.forEach(function(p){ p[1].forEach(function(w){ known[vmNorm(w)] = 1; }); });
+    var cand = [];
+    words.forEach(function(w, i){
+      var n = vmNorm(w).trim();
+      if (!n || stop[w] || stop[n] || seen[w]) return;
+      if (!/\d/.test(w) && w.length < 3) return;
+      seen[w] = 1;
+      cand.push({ w: w.slice(0, 14), i: i, k: known[n] ? 1 : 0 });
+    });
+    cand.sort(function(a, b){ return (b.k - a.k) || (a.i - b.i); });
+    cand.forEach(function(o){ if (out.length < 4) out.push(o.w); });
     return out;
   }
-  var VM_LABELS = { quran:"QURAN", masjid:"MASJID", dua:"DUA", taleem:"TALEEM",
+  var VM_LABELS = { tajweed:"TAJWEED", words:"KHAS ALFAAZ", quran:"QURAN", masjid:"MASJID", dua:"DUA", taleem:"TALEEM",
     bache:"BACHE", mobile:"MOBILE", computer:"AI / COMPUTER", paisa:"PAISA",
     business:"BUSINESS", sehat:"SEHAT", khana:"KHANA", safar:"SAFAR", ghar:"GHAR",
     waqt:"WAQT", kamyabi:"KAMYABI", growth:"TARAQQI", share:"SHARE", video:"VIDEO",
@@ -5256,11 +5329,52 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
     c.fill(); c.restore();
   }
   /* flat illustration; (0,0) centre, takreeban 520x420 box me */
-  function vmDrawIllustration(c, kind, t){
+  function vmDrawIllustration(c, kind, t, card){
     var gold = "#f5c542", teal = "#2dd4bf", green = "#22c55e",
         cream = "#fff7e0", ink = "#07303a", white = "#ffffff";
     c.lineJoin = "round"; c.lineCap = "round";
-    if (kind === "quran" || kind === "dua"){
+    if (kind === "tajweed" || kind === "words"){
+      /* text ke asal alfaaz/haroof baray tiles me — hamesha relevant */
+      var tiles = vmItemsFor(card || {});
+      if (!tiles.length) tiles = ["نون ساکن", "تنوین"];
+      var cols2 = ["#6d1f1f", "#0f5e57", "#7a5a33", "#556b4f"];
+      var n2 = Math.min(4, tiles.length);
+      for (var ti = 0; ti < n2; ti++){
+        var pop2 = vmEaseOutBack((t - 0.15 - ti * 0.3) / 0.45);
+        if (pop2 <= 0) continue;
+        var tw2 = n2 <= 2 ? 300 : 215, th2 = 190;
+        var total2 = n2 * tw2 + (n2 - 1) * 26;
+        var bx2 = total2 / 2 - (ti + 1) * tw2 - ti * 26; /* RTL */
+        c.save();
+        c.translate(bx2 + tw2 / 2, -30); c.scale(0.6 + 0.4 * pop2, 0.6 + 0.4 * pop2);
+        c.translate(-(bx2 + tw2 / 2), 30);
+        c.fillStyle = cols2[ti % 4];
+        vmRoundRect(c, bx2, -125, tw2, th2, 34); c.fill();
+        c.strokeStyle = "rgba(245,197,66,0.9)"; c.lineWidth = 5;
+        vmRoundRect(c, bx2, -125, tw2, th2, 34); c.stroke();
+        c.fillStyle = "#fff8ea"; c.textAlign = "center"; c.textBaseline = "middle";
+        var ur2 = /[\u0600-\u06FF]/.test(tiles[ti]);
+        var tt2 = String(tiles[ti]), fs2 = ur2 ? 74 : 54;
+        c.font = (ur2 ? "700 " : "800 ") + fs2 + (ur2 ? "px 'Noto Nastaliq Urdu', serif" : "px Poppins, sans-serif");
+        while (c.measureText(tt2).width > tw2 - 30 && fs2 > 34){
+          fs2 -= 6;
+          c.font = (ur2 ? "700 " : "800 ") + fs2 + (ur2 ? "px 'Noto Nastaliq Urdu', serif" : "px Poppins, sans-serif");
+        }
+        c.fillText(tt2, bx2 + tw2 / 2, -25);
+        c.restore();
+      }
+      /* awaaz ki lehren (speaker) neeche */
+      c.strokeStyle = "#926e40"; c.lineWidth = 15;
+      for (var r3 = 0; r3 < 3; r3++){
+        c.globalAlpha = 0.35 + 0.65 * Math.abs(Math.sin(t * 2.6 - r3 * 0.7));
+        c.beginPath(); c.arc(0, 150, 46 + r3 * 44, -0.7, 0.7); c.stroke();
+        c.beginPath(); c.arc(0, 150, 46 + r3 * 44, Math.PI - 0.7, Math.PI + 0.7); c.stroke();
+      }
+      c.globalAlpha = 1;
+      c.fillStyle = "#6d1f1f"; c.beginPath(); c.arc(0, 150, 26, 0, Math.PI * 2); c.fill();
+      vmCrescent(c, -235, -185, 40, gold, "#f3e9cf");
+      vmStar(c, 240, -195, 28, t * 0.6, gold);
+    } else if (kind === "quran" || kind === "dua"){
       vmCrescent(c, 150, -150, 52, gold, "#f3e9cf");
       vmStar(c, 215, -185, 26, t * 0.6, gold);
       /* rehal */
@@ -5671,18 +5785,17 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
     c.fillText(label, cx, top + 64);
     c.globalAlpha = Math.max(0, Math.min(1, t / 0.3));
     /* illustration (pop-in + halka float) */
-    var items = (card && card.items && card.items.length) ? card.items.slice(0, 4)
-      : vmLocalItems(((card && card.headline) || "") + " " + ((card && card.urdu) || ""));
+    var items = vmItemsFor(card || {});
     var misal = (card && card.misal) || "";
     var illuCy = top + ph * (items.length ? 0.40 : 0.52);
     var sc = Math.min(pw / 640, ph / 560) * (0.55 + 0.45 * pop);
     c.save();
     c.translate(cx, illuCy + Math.sin(t * 1.7) * 8);
     c.scale(sc, sc);
-    vmDrawIllustration(c, kind, t);
+    vmDrawIllustration(c, kind, t, card);
     c.restore();
-    /* relevant boxes: ek ek karke pop */
-    if (items.length){
+    /* relevant boxes: ek ek karke pop (tajweed/words me baray tiles hi boxes hain) */
+    if (items.length && kind !== "tajweed" && kind !== "words"){
       var tileCols = ["#6d1f1f", "#7a5a33", "#556b4f", "#0f5e57"];
       var tw = Math.min(205, (pw - 110 - (items.length - 1) * 22) / items.length);
       var th = 104, totalW = items.length * tw + (items.length - 1) * 22;
@@ -5796,7 +5909,7 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
     var lines = [], line = [];
     words.forEach(function(w, wi){
       var t = line.map(function(o){return o.w;}).concat([w]).join(" ");
-      if (c.measureText(t).width > 880 && line.length){ lines.push(line); line = [{w:w,i:wi}]; }
+      if (c.measureText(t).width > 790 && line.length){ lines.push(line); line = [{w:w,i:wi}]; }
       else line.push({w:w,i:wi});
     });
     if (line.length) lines.push(line);
