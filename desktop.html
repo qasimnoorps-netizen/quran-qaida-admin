@@ -1096,6 +1096,31 @@
   }
   body.page-open #bottomNav #bottomClear svg{ width:18px; height:18px; pointer-events:none; }
   body.clean.page-open #bottomNav{ display:flex; }
+  /* ---------- v5.23: saaf karne ke 2 option ----------
+     ⌫ Ek = backspace ki tarah ek ek karke (aakhri nishan pehle),
+     Clear All = saaray nishan ek sath. Dono chhotay gol button,
+     A-/A+/HAND/Agla/Pichla waisay hi, safha nahi dhakta. */
+  body.page-open #bottomNav{ gap:6px; max-width:98vw; }
+  body.page-open #bottomNav button{ box-sizing:border-box; }
+  body.page-open #bottomNav #bottomUndo{
+    width:auto; min-width:56px; height:44px; min-height:44px;
+    border-radius:999px; padding:0 10px;
+    display:inline-flex; align-items:center; justify-content:center; gap:3px;
+    background:rgba(255,255,255,.92); color:#0b6b4f;
+    border:2px solid #0b6b4f; font-size:14px; font-weight:900;
+  }
+  body.page-open #bottomNav #bottomUndo:active{ background:#0b6b4f; color:#fff; }
+  body.page-open #bottomNav #bottomClear{ min-width:76px; font-size:12.5px; }
+  body.page-open #bottomNav #bottomUndo:disabled,
+  body.page-open #bottomNav #bottomClear:disabled{ opacity:.35; }
+  @media (max-width:400px){
+    body.page-open #bottomNav{ gap:5px; }
+    body.page-open #bottomNav button{ width:38px; height:40px; min-height:40px; }
+    body.page-open #bottomNav .zoom-btn,
+    body.page-open #bottomNav .hand-btn{ width:38px; height:40px; min-height:40px; }
+    body.page-open #bottomNav #bottomUndo{ min-width:50px; height:40px; min-height:40px; font-size:13px; padding:0 7px; }
+    body.page-open #bottomNav #bottomClear{ min-width:68px; height:40px; min-height:40px; font-size:11.5px; padding:0 7px; }
+  }
 </style>
 <style>
   /* ===== v4.7 LIGHT THEME (poori app) ===== */
@@ -1493,7 +1518,8 @@
 <div id="bottomNav" aria-label="Safha badlen">
   <button type="button" id="bottomPrev" aria-label="Pichla safha" title="Pichla safha">◀</button>
   <button type="button" id="zoomOutBtn" class="zoom-btn" aria-label="Safha chhota karen" title="Safha chhota karen (A−)">A−</button>
-  <button type="button" id="bottomClear" aria-label="Highlight clear karen" title="Safhay ki saari highlight clear karen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m7 21-4.3-4.3a2.4 2.4 0 0 1 0-3.4l9.6-9.6a2.4 2.4 0 0 1 3.4 0l5.6 5.6a2.4 2.4 0 0 1 0 3.4L13 21"/><path d="M22 21H7"/><path d="m5 11 9 9"/></svg>Clear</button>
+  <button type="button" id="bottomUndo" aria-label="Aakhri nishan saaf karen" title="Ek ek karke saaf — sab se aakhri highlight/teer/qalam nishan mitayega (backspace jaisa)">⌫ Ek</button>
+  <button type="button" id="bottomClear" aria-label="Saaray nishan clear karen" title="Clear All — safhay ke saaray nishan ek sath saaf"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m7 21-4.3-4.3a2.4 2.4 0 0 1 0-3.4l9.6-9.6a2.4 2.4 0 0 1 3.4 0l5.6 5.6a2.4 2.4 0 0 1 0 3.4L13 21"/><path d="M22 21H7"/><path d="m5 11 9 9"/></svg>Clear All</button>
   <button type="button" id="zoomInBtn" class="zoom-btn" aria-label="Safha bara karen" title="Safha bara karen (A+)">A+</button>
   <button type="button" id="handBtn" class="hand-btn" aria-label="Hand tool: safha upar neeche ghaseeten" aria-pressed="false" title="Hand — safha pakar kar upar neeche ghaseeten">✋</button>
   <button type="button" id="bottomNext" class="next" aria-label="Agla safha" title="Agla safha">▶</button>
@@ -1536,7 +1562,8 @@
     <button class="tool-btn next" id="nextItem">Agla Safha ▶</button>
     <button class="tool-btn" id="fontDown" aria-label="Chhota karen">A−</button>
     <button class="tool-btn" id="fontUp" aria-label="Bara karen">A+</button>
-    <button class="tool-btn" id="clearBtn">Saaf</button>
+    <button class="tool-btn" id="undoBtn" title="Ek ek karke saaf — aakhri nishan pehle">⌫ Ek Saaf</button>
+    <button class="tool-btn" id="clearBtn" title="Saaray nishan ek sath saaf">Clear All</button>
   </div>
 </div>
 
@@ -2894,6 +2921,10 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
   };
   var BOARDS = ["white","green","dark"];
   var BOARD_NAMES = {white:"Safed board", green:"Sabz board", dark:"Dark board"};
+
+  /* v5.23: har nishan ki tartib — aakhri banaya gaya pehle mitay */
+  var markSeq = 0;
+  function stampMark(mk){ mk._seq = ++markSeq; return mk; }
 
   var $ = function(id){ return document.getElementById(id); };
   var stage=$("stage"), sectionsEl=$("sections"), ink=$("ink"), ctx=ink.getContext("2d");
@@ -5238,7 +5269,7 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
       $("topSub").textContent = "Tap = highlight · kona kheench kar chota/bara";
       $("lessonUrdu").textContent = "نورانی قاعدہ";
       $("lessonDesc").textContent = "";
-      $("lessonTip").innerHTML = "<b>Tip:</b> Tap = highlight (sabz sahi, gulabi ghalti). Kona kheench kar size badlen, <b>Clear</b> se saaf karen. Zoom: neeche <b>A+</b> / <b>A−</b> button se.";
+      $("lessonTip").innerHTML = "<b>Tip:</b> Tap = highlight (sabz sahi, gulabi ghalti). Kona kheench kar size badlen, <b>⌫ Ek</b> se ek ek karke, <b>Clear All</b> se saaray saaf karen. Zoom: neeche <b>A+</b> / <b>A−</b> button se.";
       $("lessonTip").style.display = "";
       $("nextItem").textContent = "Agla Safha ▶";
 
@@ -5405,7 +5436,7 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
       $("topSub").textContent = (para ? "Para " + para + " · " : "") + "Tap = highlight · kona kheench kar chota/bara";
       $("lessonUrdu").textContent = cfg.urdu;
       $("lessonDesc").textContent = "";
-      $("lessonTip").innerHTML = "<b>Tip:</b> Tap = highlight (sabz sahi, gulabi ghalti). Kona kheench kar size badlen, <b>Clear</b> se saaf karen. Zoom: neeche <b>A+</b> / <b>A−</b> button se.";
+      $("lessonTip").innerHTML = "<b>Tip:</b> Tap = highlight (sabz sahi, gulabi ghalti). Kona kheench kar size badlen, <b>⌫ Ek</b> se ek ek karke, <b>Clear All</b> se saaray saaf karen. Zoom: neeche <b>A+</b> / <b>A−</b> button se.";
       $("lessonTip").style.display = "";
       $("nextItem").textContent = "Agla Safha ▶";
 
@@ -5673,6 +5704,7 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
   function drawMarks(store, idx){
     var wrap = $("pageWrap"); if (!wrap) return;
     state._marksStore = store; state._marksIdx = idx;
+    if (typeof refreshClearBtns === "function") refreshClearBtns();
     wrap.querySelectorAll(".mark,.arrow-mark").forEach(function(m){ m.remove(); });
     (store[idx] || []).forEach(function(mk){
       if (mk.type === "arrow"){
@@ -5778,7 +5810,7 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
                  x1:clampNum(pA.x - 16, 0, 100), y1:clampNum(pA.y - 10, 0, 100),
                  x2:pA.x, y2:pA.y, c:state.color };
         }
-        ar._fresh = true;
+        ar._fresh = true; stampMark(ar);
         var listA = store[getIdx()] || (store[getIdx()] = []);
         listA.push(ar);
         state.selMark = ar;
@@ -5795,7 +5827,7 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
         rect.h = Math.max(rect.h, MARK_MIN_H);
         rect.x = clampNum(rect.x, 0, 100 - rect.w);
         rect.y = clampNum(rect.y, 0, 100 - rect.h);
-        rect._fresh = true;
+        rect._fresh = true; stampMark(rect);
         list.push(rect);
         state.selMark = rect;
         state.markSize = { w:rect.w, h:rect.h };
@@ -5810,7 +5842,7 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
         y: clampNum(p.y - h/2, 0, 100 - h),
         w: w, h: h, c: state.color
       };
-      mk._fresh = true;
+      mk._fresh = true; stampMark(mk);
       list.push(mk);
       state.selMark = mk;
       drawMarks(store, getIdx());
@@ -5887,7 +5919,8 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
 
   function highlightTile(tile, color){
     tile.classList.remove("hl-yellow","hl-green","hl-pink","hl-blue","hl-orange");
-    if (color) tile.classList.add("hl-"+color);
+    if (color){ tile.classList.add("hl-"+color); tile._seq = ++markSeq; }
+    else tile._seq = 0;
   }
   function tileColor(tile){
     var m=tile.className.match(/hl-(\w+)/); return m?m[1]:null;
@@ -5939,8 +5972,70 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
     if (e.key==="ArrowRight") step(-1);
   });
 
+  /* v5.23: maujooda safhay ke nishan (highlight + teer) ki list */
+  function currentMarkList(){
+    if (state.view==="pages" && state.page!==null)
+      return { store:state.marks, idx:state.page,
+               list:state.marks[state.page] || [] };
+    if (isBookView() && state.bookPage[state.view]!==null)
+      return { store:state.bookMarks[state.view],
+               idx:state.bookPage[state.view],
+               list:state.bookMarks[state.view][state.bookPage[state.view]] || [] };
+    return null;
+  }
+  function anyMarks(){
+    var cur = currentMarkList();
+    if (cur && cur.list.length) return true;
+    if (typeof inkStrokes !== "undefined" && inkStrokes.length) return true;
+    return state.tiles.some(function(t){ return !!tileColor(t); });
+  }
+  function refreshClearBtns(){
+    var has = false;
+    try { has = anyMarks(); } catch(e){}
+    ["bottomUndo","bottomClear","undoBtn","clearBtn"].forEach(function(id){
+      var b = $(id); if (b) b.disabled = !has;
+    });
+  }
+  /* 1st option — backspace jaisa: sab se aakhri nishan ek ek karke.
+     Highlight, teer, qalam lakeer aur sabaq tile — jo sab se aakhir
+     me bana, wohi pehle mitayega. Call me student ko fori dikhega. */
+  function undoLastMark(){
+    var best = null;   /* {seq, kind, ref, cur} */
+    var cur = currentMarkList();
+    if (cur) cur.list.forEach(function(mk, i){
+      var seq = mk._seq || (i - cur.list.length); /* puranay: list tartib */
+      if (!best || seq > best.seq) best = { seq:seq, kind:"mark", ref:mk, cur:cur };
+    });
+    if (typeof inkStrokes !== "undefined")
+      inkStrokes.forEach(function(st, i){
+        var seq = st._seq || (i - inkStrokes.length);
+        if (!best || seq > best.seq) best = { seq:seq, kind:"ink", ref:st };
+      });
+    state.tiles.forEach(function(t){
+      if (!tileColor(t)) return;
+      var seq = t._seq || 0;
+      if (!best || seq > best.seq) best = { seq:seq, kind:"tile", ref:t };
+    });
+    if (!best){ toast("Koi nishan nahi hai"); refreshClearBtns(); return; }
+    if (best.kind === "mark"){
+      var i = best.cur.list.indexOf(best.ref);
+      if (i > -1) best.cur.list.splice(i, 1);
+      if (state.selMark === best.ref) state.selMark = null;
+      drawMarks(best.cur.store, best.cur.idx);
+    } else if (best.kind === "ink"){
+      var j = inkStrokes.indexOf(best.ref);
+      if (j > -1) inkStrokes.splice(j, 1);
+      inkDirty = inkStrokes.length > 0;
+      ctx.clearRect(0, 0, ink.width, ink.height);
+      redrawInk();
+    } else {
+      highlightTile(best.ref, null);
+    }
+    toast("Aakhri nishan saaf ho gaya ⌫");
+    refreshClearBtns();
+  }
+  /* 2nd option — Clear All: saaray nishan ek sath */
   function clearAllMarks(){
-
     state.tiles.forEach(function(t){ highlightTile(t,null); });
     state.selMark = null;
     if (state.view==="pages" && state.page!==null){
@@ -5952,10 +6047,24 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
     }
     clearInk();
     if (state.view==="lesson") setFocus(null);
-    toast("Highlight clear ho gayi");
+    toast("Saaray nishan clear ho gaye");
+    refreshClearBtns();
   }
   $("clearBtn").addEventListener("click", clearAllMarks);
   $("bottomClear").addEventListener("click", clearAllMarks);
+  $("undoBtn").addEventListener("click", undoLastMark);
+  $("bottomUndo").addEventListener("click", undoLastMark);
+  /* desktop par asal Backspace / Ctrl+Z bhi ek ek saaf kare */
+  document.addEventListener("keydown", function(e){
+    if (e.target.tagName==="TEXTAREA"||e.target.tagName==="INPUT"||
+        e.target.tagName==="SELECT"||e.target.isContentEditable) return;
+    if (e.key==="Backspace" || ((e.ctrlKey||e.metaKey) && e.key.toLowerCase()==="z")){
+      if (!anyMarks()) return;
+      e.preventDefault();
+      undoLastMark();
+    }
+  });
+  refreshClearBtns();
 
   /* ---------------- modes & colors ---------------- */
   function setMode(mode, quiet){
@@ -6521,7 +6630,7 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
     inkCur = null;
     if (pageOpen()){
       var pt0 = wrapPct(e);
-      if (pt0){ inkCur = { c:state.color, pts:[pt0] }; inkStrokes.push(inkCur); }
+      if (pt0){ inkCur = stampMark({ c:state.color, pts:[pt0] }); inkStrokes.push(inkCur); }
     }
     ink.setPointerCapture(e.pointerId);
     ctx.strokeStyle=PEN_COLORS[state.color]; ctx.lineWidth=7; ctx.globalAlpha=.75;
@@ -6536,7 +6645,10 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
     last=p; e.preventDefault();
   });
   ["pointerup","pointercancel"].forEach(function(ev){
-    ink.addEventListener(ev, function(){ drawing=false; inkCur=null; ctx.globalAlpha=1; });
+    ink.addEventListener(ev, function(){
+      drawing=false; inkCur=null; ctx.globalAlpha=1;
+      if (typeof refreshClearBtns === "function") refreshClearBtns();
+    });
   });
   var resizeT=null;
   window.addEventListener("resize", function(){
