@@ -1697,7 +1697,7 @@ welcome.innerHTML =
  '<div class="qq-ic">📖</div>' +
  '<h1>ParhaDo</h1>' +
  '<div class="qq-urdu">نورانی قاعدہ و قرآن مجید</div>' +
- '<p>Laptop / computer ke liye desktop version <b>v5.32</b>. Ek option chunen.</p>' +
+ '<p>Laptop / computer ke liye desktop version <b>v5.33</b>. Ek option chunen.</p>' +
  '<button type="button" class="qq-free" id="qqFreeBtn">▶ Free Version<small>Noorani Qaida aur pehla poster FREE</small></button>' +
  '<div class="qq-or">ya</div>' +
  '<h2>Gmail se Login Karen</h2>' +
@@ -1745,7 +1745,7 @@ sidebar.id = "qqSidebar";
 sidebar.setAttribute("aria-label","Desktop menu");
 sidebar.innerHTML =
  '<div class="qq-logo">📖</div><h2>ParhaDo</h2>' +
- '<div class="qq-sub">Desktop Version v5.32<br>Highlight karke parhaen</div>' +
+ '<div class="qq-sub">Desktop Version v5.33<br>Highlight karke parhaen</div>' +
  '<button type="button" class="qq-nav" data-nav="start">🏠 Home</button>' +
  '<button type="button" class="qq-nav" data-nav="home">📚 Books</button>' +
  '<button type="button" class="qq-nav" data-nav="dashboard">🎓 Dashboard</button>' +
@@ -5008,7 +5008,7 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
     var m = $("posterMsg"); if (m) m.textContent = "Tasveer nahi lag saki, dobara koshish karen.";
   };
   function posterPng(){ var cv = $("posterCanvas"); return cv ? cv.toDataURL("image/png") : ""; }
-  /* ---------------- v5.32 Video Maker ----------------
+  /* ---------------- v5.33 Video Maker ----------------
      User apna toota phoota text likhta hai, app Day 21 style ki
      video banati hai. Awaaz user ki APNI AI Studio key se banti hai:
      key sirf isi device ke localStorage me rehti hai, kahin bheji
@@ -5054,8 +5054,14 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
       "icons (2-3 icons jo IS card ke jumlay se seedha relevant hon, pehla main icon. In me se chuno: " +
       "book, mosque, moon, heart, coin, chart, phone, mic, speaker, star, sun, tree, house, car, plane, food, cap, trophy, bulb, shield, key, target, people, child, hand, eye, ear, check, cross, arrow-up, clock, calendar, letter, number, drop, fire. " +
       "Har card ke icons dusray card se mukhtalif rakho jab jumla mukhtalif ho). " +
+      "SCENE DESIGN (sab se ahem): har card ka design usi jumlay ke hisab se ALAG banao, fixed template nahi. Har card me ye bhi do: " +
+      "layout (in me se ek, jumlay ke matlab se chuno: tiles=haroof/alfaaz ke boxes, steps=tartib ya marhalay, list=checklist wali fehrist, compare=do cheezon ka muqabla/farq, question=sawal wala card, hero=ek bara ahem lafz/number, quote=misal ya khaas jumla bara, flow=ek cheez se dusri tak silsila. Lagatar do cards ka layout ek jaisa NA rakho), " +
+      "theme (rang: teal, maroon, olive, navy, plum, sand, rose, slate — har card ka rang dusray se mukhtalif), " +
+      "anim (animation ka andaz: pop, slide, rise, zoom, flip, draw — har card ka andaz mukhtalif), " +
+      "points (2-4 chhoti Urdu satrain jo card ke jumlay hi se nikli hon, har ek zyada se zyada 5 alfaaz; steps/list/compare ke liye lazmi), " +
+      "big (card ka sab se ahem ek lafz ya number Urdu me, jese چار ya نون ya صحت). " +
       "Pehla card hook ho, aakhri card me share/comment ki dawat ho. " +
-      "Sirf JSON array wapas karo, koi aur text nahi: [{\"headline\":\"...\",\"urdu\":\"...\",\"graphic\":\"...\",\"items\":[\"...\"],\"misal\":\"...\",\"label\":\"...\",\"icons\":[\"...\",\"...\"]}]\n\nText:\n" + text;
+      "Sirf JSON array wapas karo, koi aur text nahi: [{\"headline\":\"...\",\"urdu\":\"...\",\"graphic\":\"...\",\"items\":[\"...\"],\"misal\":\"...\",\"label\":\"...\",\"icons\":[\"...\",\"...\"],\"layout\":\"...\",\"theme\":\"...\",\"anim\":\"...\",\"points\":[\"...\"],\"big\":\"...\"}]\n\nText:\n" + text;
     return fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent", {
       method:"POST",
       headers:{ "Content-Type":"application/json", "x-goog-api-key":key },
@@ -5076,7 +5082,13 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
                  label:String(c.label||"").toUpperCase().replace(/[^A-Z0-9 /-]/g,"").slice(0,26),
                  icons:(Array.isArray(c.icons)?c.icons:[]).map(function(x){
                    return String(x).toLowerCase().trim(); })
-                   .filter(function(x){ return VM_ICONS.indexOf(x) > -1; }).slice(0,3) };
+                   .filter(function(x){ return VM_ICONS.indexOf(x) > -1; }).slice(0,3),
+                 layout:String(c.layout||"").toLowerCase().trim(),
+                 theme:String(c.theme||"").toLowerCase().trim(),
+                 anim:String(c.anim||"").toLowerCase().trim(),
+                 points:(Array.isArray(c.points)?c.points:[])
+                   .map(function(x){ return String(x).slice(0,42); }).filter(Boolean).slice(0,4),
+                 big:String(c.big||"").slice(0,18) };
       }).filter(function(c){ return c.urdu; });
     });
   }
@@ -5213,7 +5225,7 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
   }
 
 
-  /* ---------------- v5.32 AI touch: relevant graphics + animation ----------------
+  /* ---------------- v5.33 AI scene design: har card alag layout/rang/animation ----------------
      Har card ke topic se milti julti flat 2D illustration app ke andar
      canvas par draw hoti hai (AI image nahi, free quota 0 hai).
      Topic pehchan: AI script har card ke liye graphic bhi chunti hai,
@@ -6059,113 +6071,374 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
   /* graphic panel: sample (Tajweed) style — halka cream, patli frame,
      upar chhota English label, relevant illustration, aur topic ke
      boxes/misal ek ek karke pop-in animation se atay hain */
+  /* ===== v5.33 scene design: fixed template nahi, har card alag ===== */
+  var VM_LAYOUTS = ["tiles","steps","list","compare","question","hero","quote","flow"];
+  var VM_ANIMS = ["pop","slide","rise","zoom","flip","draw"];
+  var VM_THEMES = {
+    teal:  { bg1:"#f2fbf7", bg2:"#d9f2e6", ink:"#07303a", accent:"#0f766e", accent2:"#f5c542", soft:"#ccfbf1", glow:"rgba(45,212,191,0.16)" },
+    maroon:{ bg1:"#fdf6ec", bg2:"#f3e3c8", ink:"#3b1214", accent:"#6d1f1f", accent2:"#b45309", soft:"#fde8d7", glow:"rgba(245,197,66,0.15)" },
+    olive: { bg1:"#f7f9ec", bg2:"#e6ecca", ink:"#26301a", accent:"#556b4f", accent2:"#926e40", soft:"#eef3d8", glow:"rgba(163,230,53,0.13)" },
+    navy:  { bg1:"#eef4ff", bg2:"#d7e5fb", ink:"#0b2440", accent:"#155e9c", accent2:"#f59e0b", soft:"#dbeafe", glow:"rgba(96,165,250,0.16)" },
+    plum:  { bg1:"#faf0fa", bg2:"#eedcf2", ink:"#33122e", accent:"#7e2a6b", accent2:"#f5c542", soft:"#fae8f5", glow:"rgba(232,121,249,0.13)" },
+    sand:  { bg1:"#fffaf0", bg2:"#f5e6c8", ink:"#3d2b12", accent:"#926e40", accent2:"#0f766e", soft:"#fdf0d5", glow:"rgba(245,197,66,0.16)" },
+    rose:  { bg1:"#fff1f2", bg2:"#ffe0e3", ink:"#3f1220", accent:"#be123c", accent2:"#0f766e", soft:"#ffe4e6", glow:"rgba(251,113,133,0.15)" },
+    slate: { bg1:"#f1f5f9", bg2:"#dbe4ee", ink:"#16232e", accent:"#33566e", accent2:"#f59e0b", soft:"#e2e8f0", glow:"rgba(148,163,184,0.18)" }
+  };
+  var VM_THEME_NAMES = Object.keys(VM_THEMES);
+  function vmPalette(card){
+    return VM_THEMES[(card && card.theme) || "teal"] || VM_THEMES.teal;
+  }
+  function vmHashNum(str){
+    var h = 0; str = String(str || "");
+    for (var i = 0; i < str.length; i++) h = (Math.imul(h, 31) + str.charCodeAt(i)) >>> 0;
+    return h;
+  }
+  /* AI design de ya na de: har card ka layout/theme/anim mukhtalif,
+     lagatar do cards kabhi ek jaisay nahi. Points/big text se bhar do. */
+  function vmDesignCards(cards){
+    var prev = { layout:"", theme:"", anim:"" }, prev2 = { layout:"", theme:"" };
+    (cards || []).forEach(function(card, idx){
+      var seed = vmHashNum((card.headline || "") + "|" + (card.urdu || "") + "|" + idx);
+      var text = vmNorm((card.headline || "") + " " + (card.urdu || ""));
+      var layout = VM_LAYOUTS.indexOf(card.layout) > -1 ? card.layout : "";
+      if (!layout){
+        if (/[?؟]/.test(card.urdu || "") || /kya |kyun |kaise /.test(text)) layout = "question";
+        else if (/(فرق|بمقابلہ|muqabla|farq|vs)/.test(text)) layout = "compare";
+        else if (/(پہلے|دوسرا|تیسرا|step|marhala|tartib)/.test(text)) layout = "steps";
+        else layout = VM_LAYOUTS[(seed + idx * 3) % VM_LAYOUTS.length];
+      }
+      if (layout === prev.layout || layout === prev2.layout){
+        var tries = 0;
+        while ((layout === prev.layout || layout === prev2.layout) && tries++ < 8)
+          layout = VM_LAYOUTS[(VM_LAYOUTS.indexOf(layout) + 1 + (seed % 3)) % VM_LAYOUTS.length];
+      }
+      var theme = VM_THEMES[card.theme] ? card.theme
+        : VM_THEME_NAMES[(seed + idx * 3) % VM_THEME_NAMES.length];
+      if (theme === prev.theme || theme === prev2.theme){
+        var tt = 0;
+        while ((theme === prev.theme || theme === prev2.theme) && tt++ < 8)
+          theme = VM_THEME_NAMES[(VM_THEME_NAMES.indexOf(theme) + 1) % VM_THEME_NAMES.length];
+      }
+      var anim = VM_ANIMS.indexOf(card.anim) > -1 ? card.anim
+        : VM_ANIMS[(seed + idx * 2) % VM_ANIMS.length];
+      if (anim === prev.anim)
+        anim = VM_ANIMS[(VM_ANIMS.indexOf(anim) + 1) % VM_ANIMS.length];
+      card.layout = layout; card.theme = theme; card.anim = anim;
+      prev2 = prev; prev = { layout:layout, theme:theme, anim:anim };
+      if (!card.points || !card.points.length){
+        var pts = (card.items || []).slice(0, 4);
+        if (card.misal && pts.length < 4) pts.push(card.misal);
+        card.points = pts;
+      }
+      if (!card.big) card.big = (card.items && card.items[0]) || card.headline || "";
+    });
+    return cards;
+  }
+  /* awaaz ki progress se element ka waqt (prog na ho to ghari se) */
+  function vmAt(prog, t, atP){
+    if (typeof prog === "number" && prog > 0) return vmEaseOut((prog - atP) / 0.12);
+    return vmEaseOut((t - 0.05 - atP * 1.1) / 0.4);
+  }
+  /* animation andaz: element apne centre se isi andaz me ata hai */
+  function vmEnter(c, anim, e, cx, cy){
+    if (e <= 0) return false;
+    c.save();
+    c.globalAlpha = Math.max(0, Math.min(1, e * 1.6));
+    c.translate(cx, cy);
+    if (anim === "pop"){ var sc = 0.55 + 0.45 * vmEaseOutBack(e); c.scale(sc, sc); }
+    else if (anim === "slide") c.translate((1 - e) * 240, 0);
+    else if (anim === "rise") c.translate(0, (1 - e) * 110);
+    else if (anim === "zoom"){ var z = 0.7 + 0.3 * e; c.scale(z, z); }
+    else if (anim === "flip") c.scale(Math.max(0.08, Math.cos((1 - e) * Math.PI / 2)), 1);
+    else if (anim === "draw") c.scale(Math.max(0.05, e), 1);
+    c.translate(-cx, -cy);
+    return true;
+  }
+  function vmFitFont(c, txt, maxW, size, urdu, weight){
+    var fs = size;
+    function set(){ c.font = (weight || "700") + " " + fs + "px " +
+      (urdu ? "'Noto Nastaliq Urdu', serif" : "Poppins, sans-serif"); }
+    set();
+    while (c.measureText(txt).width > maxW && fs > 26){ fs -= 4; set(); }
+    return fs;
+  }
+  function vmChip(c, txt, cx, cy, w, h, fill, pal, anim, e){
+    if (!vmEnter(c, anim, e, cx, cy)) return;
+    c.fillStyle = fill; vmRoundRect(c, cx - w/2, cy - h/2, w, h, 24); c.fill();
+    c.strokeStyle = pal.accent2; c.lineWidth = 3;
+    vmRoundRect(c, cx - w/2, cy - h/2, w, h, 24); c.stroke();
+    var ur = /[\u0600-\u06FF]/.test(txt);
+    c.fillStyle = "#fff8ea"; c.textAlign = "center"; c.textBaseline = "middle";
+    vmFitFont(c, String(txt), w - 28, ur ? 54 : 44, ur, "800");
+    c.fillText(String(txt), cx, cy + (ur ? 5 : 2));
+    c.restore();
+  }
+  function vmMisalStrip(c, card, pal, anim, prog, t, cx, bottom, pw){
+    if (!card.misal) return;
+    var e = vmAt(prog, t, 0.8);
+    if (!vmEnter(c, anim, e, cx, bottom - 58)) return;
+    var mw = Math.min(pw - 130, 780);
+    c.fillStyle = "#fffdf6"; vmRoundRect(c, cx - mw/2, bottom - 96, mw, 76, 22); c.fill();
+    c.strokeStyle = pal.accent; c.lineWidth = 2.5;
+    vmRoundRect(c, cx - mw/2, bottom - 96, mw, 76, 22); c.stroke();
+    c.fillStyle = pal.accent; c.textAlign = "center"; c.textBaseline = "middle";
+    vmFitFont(c, String(card.misal), mw - 44, 46, true);
+    c.fillText(String(card.misal), cx, bottom - 62);
+    c.restore();
+  }
+  function vmSupportBadge(c, card, pal, anim, prog, t, x, y, r){
+    var ic = ((card && card.icons) || [])[1];
+    if (!ic) return;
+    var e = vmAt(prog, t, 0.3);
+    if (!vmEnter(c, anim, e, x, y)) return;
+    c.fillStyle = "#fffdf6"; c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); c.fill();
+    c.strokeStyle = pal.accent; c.lineWidth = 5; c.stroke();
+    c.save(); c.translate(x, y); c.scale(r / 95, r / 95); vmDrawIcon(c, ic, t); c.restore();
+    c.restore();
+  }
+
   function vmDrawGraphicPanel(c, card, idx, t, top, bottom, prog){
+    card = card || {};
     var kind = vmGraphicFor(card, idx);
-    var cx = 540, pw = 920, ph = bottom - top;
-    var pop = vmEaseOutBack(t / 0.65);
+    var pal = vmPalette(card);
+    var layout = VM_LAYOUTS.indexOf(card.layout) > -1 ? card.layout : "tiles";
+    var anim = VM_ANIMS.indexOf(card.anim) > -1 ? card.anim : "pop";
+    var cx = 540, pw = 920, ph = bottom - top, left = cx - pw/2;
+    var items = vmItemsFor(card);
+    var points = (card.points && card.points.length ? card.points : items).slice(0, 4);
+    var bodyTop = top + 92, bodyBot = bottom - (card.misal ? 118 : 34);
+    var bodyCy = (bodyTop + bodyBot) / 2;
     c.save();
     c.globalAlpha = Math.max(0, Math.min(1, t / 0.3));
     var pg = c.createLinearGradient(0, top, 0, bottom);
-    pg.addColorStop(0, "#f7efdb"); pg.addColorStop(1, "#eadfc2");
-    c.fillStyle = pg; vmRoundRect(c, cx - pw/2, top, pw, ph, 36); c.fill();
-    c.strokeStyle = "rgba(146,110,64,0.85)"; c.lineWidth = 3;
-    vmRoundRect(c, cx - pw/2, top, pw, ph, 36); c.stroke();
-    /* patli andar wali frame + diamond nishan (sample jaisi) */
-    c.strokeStyle = "rgba(146,110,64,0.45)"; c.lineWidth = 2;
-    vmRoundRect(c, cx - pw/2 + 18, top + 18, pw - 36, ph - 36, 28); c.stroke();
-    c.fillStyle = "#926e40";
-    [[cx, top], [cx, bottom]].forEach(function(p){
-      c.save(); c.translate(p[0], p[1]); c.rotate(Math.PI/4);
-      c.fillRect(-9, -9, 18, 18); c.restore();
-    });
-    /* chhota English label */
-    c.fillStyle = "#926e40"; c.textAlign = "center"; c.textBaseline = "alphabetic";
-    c.font = "600 34px Poppins, sans-serif";
-    var label = ((card && card.label) || VM_LABELS[kind] || "KHAS BAAT").split("").join("\u2009");
-    c.globalAlpha = Math.max(0, Math.min(1, t / 0.3)) * vmEaseOut(t / 0.5);
-    c.fillText(label, cx, top + 64);
-    c.globalAlpha = Math.max(0, Math.min(1, t / 0.3));
-    /* illustration (pop-in + halka float) */
-    var items = vmItemsFor(card || {});
-    var misal = (card && card.misal) || "";
-    var illuCy = top + ph * (items.length ? 0.45 : 0.52);
-    var sc = Math.min(pw / 680, ph / 640) * (0.55 + 0.45 * pop);
-    c.save();
-    c.translate(cx, illuCy + Math.sin(t * 1.7) * 8);
-    c.scale(sc, sc);
-    vmDrawIllustration(c, kind, t, card);
+    pg.addColorStop(0, pal.bg1); pg.addColorStop(1, pal.bg2);
+    c.fillStyle = pg; vmRoundRect(c, left, top, pw, ph, 36); c.fill();
+    /* har layout ka apna pas-e-manzar pattern */
+    c.save(); vmRoundRect(c, left, top, pw, ph, 36); c.clip();
+    c.strokeStyle = pal.accent; c.globalAlpha = 0.10; c.lineWidth = 2;
+    if (layout === "steps" || layout === "list"){
+      for (var gy = top + 40; gy < bottom; gy += 46){
+        c.beginPath(); c.moveTo(left, gy); c.lineTo(left + pw, gy); c.stroke(); }
+    } else if (layout === "hero" || layout === "question"){
+      for (var rr = 90; rr < 560; rr += 78){
+        c.beginPath(); c.arc(cx, bodyCy, rr + Math.sin(t * 1.4) * 6, 0, Math.PI * 2); c.stroke(); }
+    } else if (layout === "compare" || layout === "flow"){
+      for (var dx = -ph; dx < pw; dx += 54){
+        c.beginPath(); c.moveTo(left + dx, bottom); c.lineTo(left + dx + ph, top); c.stroke(); }
+    } else {
+      c.fillStyle = pal.accent;
+      for (var px = left + 46; px < left + pw - 20; px += 62)
+        for (var py = top + 46; py < bottom - 20; py += 62){
+          c.beginPath(); c.arc(px, py, 4, 0, Math.PI * 2); c.fill(); }
+    }
     c.restore();
-    /* AI ke chune support icons: panel ke konon me, ek ek karke pop —
-       har card par usi jumlay se relevant, is liye graphic badalti rehti hai */
-    var supIcons = ((card && card.icons) || []).slice(1, 3);
-    var accentCols = ["#0f5e57", "#6d1f1f", "#7a5a33", "#155e75"];
-    supIcons.forEach(function(ic, ii){
-      var bt2 = vmEaseOutBack((t - 0.5 - ii * 0.45) / 0.45);
-      if (bt2 <= 0) return;
-      var ix = ii === 0 ? cx - pw/2 + 96 : cx + pw/2 - 96;
-      var iy = top + 96;
-      c.save();
-      c.globalAlpha = Math.max(0, Math.min(1, (t - 0.5 - ii * 0.45) / 0.25));
-      c.translate(ix, iy + Math.sin(t * 1.9 + ii * 2) * 6);
-      c.scale(0.6 + 0.4 * bt2, 0.6 + 0.4 * bt2);
-      c.fillStyle = "#fffaf0"; c.beginPath(); c.arc(0, 0, 62, 0, Math.PI * 2); c.fill();
-      c.strokeStyle = accentCols[(idx + ii) % 4]; c.lineWidth = 5; c.stroke();
-      c.scale(0.82, 0.82);
-      vmDrawIcon(c, ic, t);
+    c.globalAlpha = Math.max(0, Math.min(1, t / 0.3));
+    c.strokeStyle = pal.accent; c.lineWidth = 3.5;
+    vmRoundRect(c, left, top, pw, ph, 36); c.stroke();
+    /* label patti (theme rang me) */
+    var label = ((card.label) || VM_LABELS[kind] || "KHAS BAAT").split("").join(" ");
+    c.font = "700 33px Poppins, sans-serif";
+    var lw = Math.min(pw - 120, c.measureText(label).width + 84);
+    var le = vmAt(prog, t, 0.02);
+    if (vmEnter(c, anim, le, cx, top + 46)){
+      c.fillStyle = pal.accent; vmRoundRect(c, cx - lw/2, top + 18, lw, 56, 28); c.fill();
+      c.fillStyle = "#fff8ea"; c.textAlign = "center"; c.textBaseline = "middle";
+      c.fillText(label, cx, top + 48);
       c.restore();
-    });
-    /* relevant boxes: ek ek karke pop (tajweed/words me baray tiles hi boxes hain) */
-    if (items.length && kind !== "tajweed" && kind !== "words"){
-      var tileCols = ["#6d1f1f", "#7a5a33", "#556b4f", "#0f5e57"];
-      tileCols = tileCols.slice(idx % 4).concat(tileCols.slice(0, idx % 4));
-      var tw = Math.min(205, (pw - 110 - (items.length - 1) * 22) / items.length);
-      var th = 104, totalW = items.length * tw + (items.length - 1) * 22;
-      var tx = cx + totalW / 2; /* RTL: pehla box dayen taraf */
-      var ty = bottom - (misal ? 196 : 138);
-      items.forEach(function(it, i){
-        var atP = 0.12 + (i / Math.max(1, items.length)) * 0.62;
-        var bt = (typeof prog === "number" && prog > 0)
-          ? vmEaseOutBack((prog - atP) / 0.10)
-          : vmEaseOutBack((t - 0.55 - i * 0.38) / 0.45);
-        if (bt <= 0) { tx -= tw + 22; return; }
-        var bx = tx - tw;
-        c.save();
-        c.globalAlpha = Math.max(0, Math.min(1, bt));
-        c.translate(bx + tw/2, ty + th/2);
-        c.scale(0.6 + 0.4 * bt, 0.6 + 0.4 * bt);
-        c.translate(-(bx + tw/2), -(ty + th/2));
-        c.fillStyle = tileCols[i % 4];
-        vmRoundRect(c, bx, ty, tw, th, 24); c.fill();
-        c.fillStyle = "#fff8ea"; c.textAlign = "center"; c.textBaseline = "middle";
-        var urduIt = /[\u0600-\u06FF]/.test(it);
-        c.font = urduIt ? "700 52px 'Noto Nastaliq Urdu', serif" : "800 44px Poppins, sans-serif";
-        var txt = String(it);
-        while (c.measureText(txt).width > tw - 26 && txt.length > 2) txt = txt.slice(0, -1);
-        c.fillText(txt, bx + tw/2, ty + th/2 + (urduIt ? 4 : 2));
-        c.restore();
-        tx -= tw + 22;
+    }
+
+    if (layout === "tiles"){
+      var illuCy = bodyTop + (bodyBot - bodyTop) * (items.length && kind !== "tajweed" && kind !== "words" ? 0.40 : 0.52);
+      var e0 = vmAt(prog, t, 0.08);
+      if (vmEnter(c, anim, e0, cx, illuCy)){
+        c.save(); c.translate(cx, illuCy + Math.sin(t * 1.7) * 8);
+        var sc = Math.min(pw / 700, ph / 620); c.scale(sc, sc);
+        vmDrawIllustration(c, kind, t, card); c.restore(); c.restore();
+      }
+      vmSupportBadge(c, card, pal, anim, prog, t, left + 112, top + 146, 58);
+      if (items.length && kind !== "tajweed" && kind !== "words"){
+        var cols = [pal.accent, pal.accent2, pal.ink, pal.accent];
+        var tw = Math.min(210, (pw - 110 - (items.length - 1) * 22) / items.length);
+        var totalW = items.length * tw + (items.length - 1) * 22;
+        items.forEach(function(it, i){
+          var bx = cx + totalW/2 - (i + 1) * tw - i * 22; /* RTL */
+          vmChip(c, it, bx + tw/2, bodyBot - 56, tw, 104,
+            cols[i % 4] === pal.accent2 ? "#926e40" : cols[i % 4], pal, anim,
+            vmAt(prog, t, 0.14 + i * 0.16));
+        });
+      }
+    }
+    else if (layout === "hero"){
+      var he = vmAt(prog, t, 0.08);
+      if (vmEnter(c, anim, he, cx, bodyCy - 56)){
+        c.fillStyle = pal.soft; c.beginPath(); c.arc(cx, bodyCy - 40, 158, 0, Math.PI * 2); c.fill();
+        c.strokeStyle = pal.accent2; c.lineWidth = 6; c.stroke();
+        c.save(); c.translate(cx, bodyCy - 40 + Math.sin(t * 1.7) * 7);
+        var mainIc = (card.icons || [])[0];
+        if (mainIc && kind !== "tajweed" && kind !== "words"){
+          c.scale(1.55, 1.55); vmDrawIcon(c, mainIc, t);
+        } else { c.scale(0.62, 0.62); vmDrawIllustration(c, kind, t, card); }
+        c.restore(); c.restore();
+      }
+      var big = String(card.big || items[0] || "");
+      if (big) vmChip(c, big, cx, bodyBot - 58, Math.min(560, 240 + big.length * 42), 116,
+        pal.accent, pal, anim, vmAt(prog, t, 0.42));
+      items.filter(function(it){ return it !== big; }).slice(0, 2).forEach(function(it, i){
+        vmChip(c, it, i === 0 ? left + 150 : left + pw - 150, bodyTop + 96, 220, 82,
+          pal.ink, pal, anim, vmAt(prog, t, 0.55 + i * 0.16));
       });
     }
-    /* misal wali patti, sab se aakhir me */
-    if (misal){
-      var mt = (typeof prog === "number" && prog > 0)
-        ? vmEaseOut((prog - 0.78) / 0.12)
-        : vmEaseOut((t - 0.55 - items.length * 0.38) / 0.45);
-      if (mt > 0){
-        c.save(); c.globalAlpha = mt;
-        var mw = Math.min(pw - 130, 760), mh = 74;
-        var mx = cx - mw/2, my = bottom - 104 + (1 - mt) * 26;
-        c.fillStyle = "#fffaf0"; vmRoundRect(c, mx, my, mw, mh, 22); c.fill();
-        c.strokeStyle = "rgba(146,110,64,0.8)"; c.lineWidth = 2.5;
-        vmRoundRect(c, mx, my, mw, mh, 22); c.stroke();
-        c.fillStyle = "#6d1f1f"; c.textAlign = "center"; c.textBaseline = "middle";
-        c.font = "700 44px 'Noto Nastaliq Urdu', serif";
-        var mtxt = String(misal);
-        while (c.measureText(mtxt).width > mw - 44 && mtxt.length > 4) mtxt = mtxt.slice(0, -1);
-        c.fillText(mtxt, cx, my + mh/2 + 4);
+    else if (layout === "steps" || layout === "list"){
+      var rows = points.length ? points : items;
+      var rh = Math.min(104, (bodyBot - bodyTop - 16) / Math.max(1, rows.length));
+      var ry0 = bodyCy - (rows.length * rh) / 2;
+      if (layout === "steps" && rows.length > 1){
+        c.strokeStyle = pal.accent2; c.lineWidth = 7; c.lineCap = "round";
+        var lineP = vmAt(prog, t, 0.1 + rows.length * 0.14);
+        c.beginPath(); c.moveTo(left + pw - 92, ry0 + rh/2);
+        c.lineTo(left + pw - 92, ry0 + rh/2 + (rows.length - 1) * rh * Math.min(1, lineP * 1.4));
+        c.stroke();
+      }
+      rows.forEach(function(pt, i){
+        var cy = ry0 + i * rh + rh/2;
+        var e = vmAt(prog, t, 0.1 + i * 0.17);
+        if (!vmEnter(c, anim, e, cx, cy)) return;
+        c.fillStyle = "#fffdf6"; vmRoundRect(c, left + 56, cy - rh/2 + 8, pw - 112, rh - 16, 24); c.fill();
+        c.strokeStyle = pal.accent; c.lineWidth = 2.5;
+        vmRoundRect(c, left + 56, cy - rh/2 + 8, pw - 112, rh - 16, 24); c.stroke();
+        var bx2 = left + pw - 92;
+        c.fillStyle = layout === "steps" ? pal.accent : "#16a34a";
+        c.beginPath(); c.arc(bx2, cy, 36, 0, Math.PI * 2); c.fill();
+        c.strokeStyle = "#fff"; c.lineWidth = 8; c.lineCap = "round"; c.lineJoin = "round";
+        if (layout === "steps"){
+          c.fillStyle = "#fff"; c.textAlign = "center"; c.textBaseline = "middle";
+          c.font = "900 42px Poppins, sans-serif"; c.fillText(String(i + 1), bx2, cy + 2);
+        } else {
+          c.beginPath(); c.moveTo(bx2 - 17, cy + 1); c.lineTo(bx2 - 5, cy + 15);
+          c.lineTo(bx2 + 19, cy - 15); c.stroke();
+        }
+        var ur = /[\u0600-\u06FF]/.test(pt);
+        c.fillStyle = pal.ink; c.textBaseline = "middle";
+        vmFitFont(c, String(pt), pw - 300, ur ? 46 : 42, ur);
+        c.textAlign = ur ? "right" : "left";
+        c.fillText(String(pt), ur ? bx2 - 58 : left + 96, cy + (ur ? 2 : 0));
+        c.restore();
+      });
+      vmSupportBadge(c, card, pal, anim, prog, t, left + 92, top + 138, 54);
+    }
+    else if (layout === "compare"){
+      var a = items[0] || points[0] || "پہلی", b = items[1] || points[1] || "دوسری";
+      var bw = (pw - 150) / 2, bh = bodyBot - bodyTop - 30;
+      [[a, cx + bw/2 + 34, pal.accent, points[2] || card.misal || ""],
+       [b, cx - bw/2 - 34, pal.ink, points[3] || ""]].forEach(function(side, i){
+        var e = vmAt(prog, t, 0.1 + i * 0.22);
+        if (!vmEnter(c, anim, e, side[1], bodyCy)) return;
+        c.fillStyle = "#fffdf6"; vmRoundRect(c, side[1] - bw/2, bodyTop + 14, bw, bh, 28); c.fill();
+        c.strokeStyle = side[2]; c.lineWidth = 4;
+        vmRoundRect(c, side[1] - bw/2, bodyTop + 14, bw, bh, 28); c.stroke();
+        c.save(); c.translate(side[1], bodyTop + 118);
+        var ic = (card.icons || [])[i];
+        if (ic){ c.scale(0.85, 0.85); vmDrawIcon(c, ic, t); }
+        c.restore();
+        var ur = /[\u0600-\u06FF]/.test(side[0]);
+        c.fillStyle = side[2]; c.textAlign = "center"; c.textBaseline = "middle";
+        vmFitFont(c, String(side[0]), bw - 36, ur ? 62 : 50, ur, "800");
+        c.fillText(String(side[0]), side[1], bodyTop + 238);
+        if (side[3]){
+          c.fillStyle = pal.ink;
+          vmFitFont(c, String(side[3]), bw - 40, 42, true);
+          c.fillText(String(side[3]), side[1], bodyTop + 312);
+        }
+        c.restore();
+      });
+      var ve = vmAt(prog, t, 0.52);
+      if (vmEnter(c, "pop", ve, cx, bodyCy)){
+        c.fillStyle = pal.accent2; c.beginPath(); c.arc(cx, bodyCy, 52, 0, Math.PI * 2); c.fill();
+        c.strokeStyle = "#fffdf6"; c.lineWidth = 6; c.stroke();
+        c.fillStyle = "#3d2b12"; c.textAlign = "center"; c.textBaseline = "middle";
+        c.font = "900 40px Poppins, sans-serif"; c.fillText("VS", cx, bodyCy + 2);
         c.restore();
       }
     }
+    else if (layout === "question"){
+      var qe = vmAt(prog, t, 0.08);
+      if (vmEnter(c, anim, qe, cx, bodyCy - 44)){
+        c.fillStyle = pal.accent; c.beginPath(); c.arc(cx, bodyCy - 44, 150, 0, Math.PI * 2); c.fill();
+        c.strokeStyle = pal.accent2; c.lineWidth = 7; c.stroke();
+        c.fillStyle = "#fff8ea"; c.textAlign = "center"; c.textBaseline = "middle";
+        c.font = "700 190px 'Noto Nastaliq Urdu', serif";
+        c.fillText("؟", cx, bodyCy - 30);
+        c.restore();
+      }
+      (card.icons || []).slice(0, 3).forEach(function(ic, i){
+        var ang = t * 0.55 + i * (Math.PI * 2 / 3);
+        var ox = cx + Math.cos(ang) * 330, oy = bodyCy - 44 + Math.sin(ang) * 150;
+        var e = vmAt(prog, t, 0.25 + i * 0.14);
+        if (!vmEnter(c, anim, e, ox, oy)) return;
+        c.fillStyle = "#fffdf6"; c.beginPath(); c.arc(ox, oy, 62, 0, Math.PI * 2); c.fill();
+        c.strokeStyle = pal.accent; c.lineWidth = 4; c.stroke();
+        c.save(); c.translate(ox, oy); c.scale(0.62, 0.62); vmDrawIcon(c, ic, t); c.restore();
+        c.restore();
+      });
+      var bigQ = String(card.big || items[0] || "");
+      if (bigQ) vmChip(c, bigQ, cx, bodyBot - 56, Math.min(600, 260 + bigQ.length * 42), 110,
+        pal.ink, pal, anim, vmAt(prog, t, 0.55));
+    }
+    else if (layout === "quote"){
+      var qtxt = String(card.misal || card.big || card.urdu || "");
+      var qe2 = vmAt(prog, t, 0.1);
+      if (vmEnter(c, anim, qe2, cx, bodyCy - 30)){
+        c.fillStyle = pal.accent; c.textAlign = "center"; c.textBaseline = "middle";
+        c.font = "900 150px Poppins, sans-serif";
+        c.globalAlpha *= 0.9; c.fillText("“", cx, bodyTop + 66);
+        c.fillStyle = pal.ink;
+        vmFitFont(c, qtxt, pw - 190, 72, true);
+        var qlines = vmWrap(c, qtxt, pw - 190).slice(0, 3);
+        qlines.forEach(function(l, i){
+          c.fillText(l, cx, bodyCy - 44 + (i - (qlines.length - 1) / 2) * 104);
+        });
+        c.strokeStyle = pal.accent2; c.lineWidth = 8; c.lineCap = "round";
+        var uw = 320 * vmAt(prog, t, 0.5);
+        c.beginPath(); c.moveTo(cx - uw/2, bodyBot - 128); c.lineTo(cx + uw/2, bodyBot - 128); c.stroke();
+        c.restore();
+      }
+      vmSupportBadge(c, card, pal, anim, prog, t, cx, bodyBot - 52, 46);
+      items.slice(0, 2).forEach(function(it, i){
+        vmChip(c, it, i === 0 ? left + 158 : left + pw - 158, bodyBot - 52, 230, 84,
+          pal.accent, pal, anim, vmAt(prog, t, 0.55 + i * 0.16));
+      });
+    }
+    else if (layout === "flow"){
+      var nodes = items.length >= 2 ? items.slice(0, 4) : points.slice(0, 4);
+      var nw = Math.min(196, (pw - 90 - (nodes.length - 1) * 64) / Math.max(1, nodes.length));
+      var totW = nodes.length * nw + (nodes.length - 1) * 64;
+      nodes.forEach(function(nd, i){
+        var nx = cx + totW/2 - nw/2 - i * (nw + 64); /* RTL silsila */
+        var e = vmAt(prog, t, 0.1 + i * 0.18);
+        var ic = (card.icons || [])[i % Math.max(1, (card.icons || []).length)];
+        if (ic && vmEnter(c, anim, e, nx, bodyCy - 118)){
+          c.fillStyle = "#fffdf6"; c.beginPath(); c.arc(nx, bodyCy - 118, 66, 0, Math.PI * 2); c.fill();
+          c.strokeStyle = pal.accent; c.lineWidth = 4; c.stroke();
+          c.save(); c.translate(nx, bodyCy - 118); c.scale(0.66, 0.66);
+          vmDrawIcon(c, ic, t); c.restore(); c.restore();
+        }
+        vmChip(c, nd, nx, bodyCy + 46, nw, 118, i % 2 ? pal.ink : pal.accent, pal, anim, e);
+        if (i < nodes.length - 1){
+          var ae = vmAt(prog, t, 0.2 + i * 0.18);
+          if (ae > 0){
+            c.save(); c.globalAlpha = ae;
+            c.strokeStyle = pal.accent2; c.lineWidth = 10; c.lineCap = "round"; c.lineJoin = "round";
+            var ax = nx - nw/2 - 8, ay = bodyCy + 46;
+            c.beginPath(); c.moveTo(ax, ay); c.lineTo(ax - 40 * ae, ay); c.stroke();
+            c.beginPath(); c.moveTo(ax - 40 * ae, ay);
+            c.lineTo(ax - 40 * ae + 20, ay - 17); c.lineTo(ax - 40 * ae + 20, ay + 17);
+            c.closePath(); c.fillStyle = pal.accent2; c.fill();
+            c.restore();
+          }
+        }
+      });
+    }
+    if (layout !== "quote") vmMisalStrip(c, card, pal, anim, prog, t, cx, bottom, pw);
     c.restore();
   }
 
@@ -6178,9 +6451,10 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
     var g = c.createLinearGradient(0,0,0,H);
     g.addColorStop(0,"#06303a"); g.addColorStop(1,"#04222b");
     c.fillStyle = g; c.fillRect(0,0,W,H);
+    var pal = vmPalette(card);
     [[180 + Math.sin(at * 0.5) * 40, 620, 340], [920 + Math.cos(at * 0.4) * 40, 1450, 380]].forEach(function(o){
       var bg2 = c.createRadialGradient(o[0], o[1], 10, o[0], o[1], o[2]);
-      bg2.addColorStop(0, "rgba(45,212,191,0.16)"); bg2.addColorStop(1, "rgba(45,212,191,0)");
+      bg2.addColorStop(0, pal.glow); bg2.addColorStop(1, "rgba(0,0,0,0)");
       c.fillStyle = bg2; c.beginPath(); c.arc(o[0], o[1], o[2], 0, Math.PI * 2); c.fill();
     });
     c.strokeStyle = "rgba(94,234,212,0.07)"; c.lineWidth = 1;
@@ -6225,7 +6499,7 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
     hl.forEach(function(l, i){ c.fillText(l, W/2, 420 + i*100 + (1 - hIn) * 52); });
     var lineW = 300 * vmEaseOut((at - 0.25) / 0.5);
     if (lineW > 4){
-      c.fillStyle = "#f5c542";
+      c.fillStyle = pal.accent2;
       vmRoundRect(c, W/2 - lineW/2, 448 + (hl.length - 1) * 100, lineW, 12, 6); c.fill();
     }
     c.restore();
@@ -6242,7 +6516,7 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
     var lineH = 118, capH = lines.length*lineH + 56;
     var capY = H/2 - capH/2;
     c.fillStyle = "rgba(3,26,32,0.88)"; vmRoundRect(c,60,capY,960,capH,36); c.fill();
-    c.strokeStyle = "rgba(45,212,191,0.65)"; c.lineWidth = 2;
+    c.strokeStyle = pal.accent2; c.lineWidth = 2.5;
     vmRoundRect(c,60,capY,960,capH,36); c.stroke();
     c.textBaseline = "middle";
     lines.forEach(function(ln, li){
@@ -6391,7 +6665,8 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
       var pt = (performance.now() - pvStart) / 1000;
       var cyc = pt % 4.5;
       vmDrawFrame(cv, opt(), { headline:"Aap Ki Video", urdu:"اپنا متن لکھیں، ویڈیو خود بن جائے گی", graphic:"quran",
-          items:["قرآن","قاعدہ","تجوید"], misal:"مثال: نون ساکن" },
+          items:["قرآن","قاعدہ","تجوید"], misal:"مثال: نون ساکن", label:"VIDEO MAKER",
+          icons:["book","mic","star"], layout:"hero", theme:"teal", anim:"pop", big:"ویڈیو" },
         0, 5, Math.min(6, Math.floor(cyc / 4.5 * 7)), { t:cyc, p:cyc / 4.5 });
       requestAnimationFrame(drawPreview);
     }
@@ -6457,18 +6732,20 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
           /* wahi text: purani awaaz, nayi TTS call nahi.
              Bolay janay walay jumlay puranay (awaaz se match),
              graphics/boxes/label naye plan se. */
-          var merged = cached.cards.map(function(old, i){
+          var merged = vmDesignCards(cached.cards.map(function(old, i){
             var fresh = cards[i] || cards[cards.length - 1] || {};
             return { headline:old.headline, urdu:old.urdu, spoken:old.spoken,
               graphic:fresh.graphic || old.graphic, items:fresh.items || old.items,
               misal:fresh.misal || old.misal, label:fresh.label || old.label,
-              icons:fresh.icons || old.icons };
-          });
+              icons:fresh.icons || old.icons, layout:fresh.layout, theme:fresh.theme,
+              anim:fresh.anim, points:fresh.points, big:fresh.big };
+          }));
           vmState.cards = merged;
           msg.textContent = "♻️ Wahi text hai — purani awaaz istemal ho rahi hai, nayi call nahi lagi. Graphics naye hain.";
           var buf = vmPcmToBuffer(cached.pcm, cached.rate || 24000, actx);
           return { cards:merged, buffers:vmSplitBuffer(buf, merged, actx), actx:actx };
         }
+        cards = vmDesignCards(cards);
         vmState.cards = cards;
         msg.textContent = cards.length + " cards ban gaye. Awaaz ban rahi hai… (ek hi call me poori video)";
         var fullText = cards.map(function(c){ return c.spoken; }).join("۔\n\n");
@@ -6487,7 +6764,8 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
           vmCachePut({ hash:hash, ts:Date.now(), rate:tts.rate, pcm:tts.pcm,
             cards:cards.map(function(c){ return { headline:c.headline, urdu:c.urdu,
               spoken:c.spoken, graphic:c.graphic, items:c.items, misal:c.misal,
-              label:c.label, icons:c.icons }; }) });
+              label:c.label, icons:c.icons, layout:c.layout, theme:c.theme,
+              anim:c.anim, points:c.points, big:c.big }; }) });
           return { cards:cards, buffers:vmSplitBuffer(tts.buf, cards, actx), actx:actx };
         });
       })
