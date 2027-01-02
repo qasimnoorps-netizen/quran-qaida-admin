@@ -1725,7 +1725,7 @@ welcome.innerHTML =
  '<div class="qq-ic">📖</div>' +
  '<h1>ParhaDo</h1>' +
  '<div class="qq-urdu">نورانی قاعدہ و قرآن مجید</div>' +
- '<p>Laptop / computer ke liye desktop version <b>v5.43</b>. Ek option chunen.</p>' +
+ '<p>Laptop / computer ke liye desktop version <b>v5.44</b>. Ek option chunen.</p>' +
  '<button type="button" class="qq-free" id="qqFreeBtn">▶ Free Version<small>Noorani Qaida aur pehla poster FREE</small></button>' +
  '<div class="qq-or">ya</div>' +
  '<h2>Gmail se Login Karen</h2>' +
@@ -1773,7 +1773,7 @@ sidebar.id = "qqSidebar";
 sidebar.setAttribute("aria-label","Desktop menu");
 sidebar.innerHTML =
  '<div class="qq-logo">📖</div><h2>ParhaDo</h2>' +
- '<div class="qq-sub">Desktop Version v5.43<br>Highlight karke parhaen</div>' +
+ '<div class="qq-sub">Desktop Version v5.44<br>Highlight karke parhaen</div>' +
  '<button type="button" class="qq-nav" data-nav="start">🏠 Home</button>' +
  '<button type="button" class="qq-nav" data-nav="home">📚 Books</button>' +
  '<button type="button" class="qq-nav" data-nav="dashboard">🎓 Dashboard</button>' +
@@ -5195,56 +5195,149 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
   }
 
 
+  /* v5.44 SYNC: asal awaaz ki energy se waqt napo. Khamoshi wala
+     waqt gina hi nahi jata, is liye text aur speech same same
+     chaltay hain, na text aage na speech peeche. */
+  function vmVoicedTimeline(ch, rate){
+    var win = Math.max(64, Math.floor(rate * 0.02));
+    var nWin = Math.max(1, Math.ceil(ch.length / win));
+    var rms = new Float32Array(nWin), i, j;
+    for (i = 0; i < nWin; i++){
+      var st = i * win, en = Math.min(ch.length, st + win), sum = 0, cnt = 0;
+      for (j = st; j < en; j += 4){ sum += ch[j] * ch[j]; cnt++; }
+      rms[i] = cnt ? Math.sqrt(sum / cnt) : 0;
+    }
+    var sorted = Array.prototype.slice.call(rms).sort(function(a,b){ return a - b; });
+    var p95 = sorted[Math.min(nWin - 1, Math.floor(nWin * 0.95))] || 0;
+    var thr = Math.max(0.006, p95 * 0.08);
+    var voiced = new Uint8Array(nWin);
+    for (i = 0; i < nWin; i++) if (rms[i] > thr) voiced[i] = 1;
+    /* hangover: halki awaaz/lafz ke aakhir ko na kaato */
+    var ext = new Uint8Array(nWin);
+    for (i = 0; i < nWin; i++) if (voiced[i])
+      for (j = Math.max(0, i - 1); j <= Math.min(nWin - 1, i + 3); j++) ext[j] = 1;
+    voiced = ext;
+    var winDur = win / rate, cum = new Float32Array(nWin + 1), first = -1, last = -1;
+    for (i = 0; i < nWin; i++){
+      cum[i + 1] = cum[i] + (voiced[i] ? winDur : 0);
+      if (voiced[i]){ if (first < 0) first = i; last = i; }
+    }
+    var total = cum[nWin];
+    return {
+      win:win, rate:rate, nWin:nWin, voiced:voiced, cum:cum, total:total,
+      firstT: first < 0 ? 0 : first * winDur,
+      lastT: last < 0 ? ch.length / rate : (last + 1) * winDur,
+      voicedAt:function(t){
+        if (t <= 0) return 0;
+        var wi = Math.floor(t / winDur);
+        if (wi >= nWin) return total;
+        return cum[wi] + (voiced[wi] ? Math.min(winDur, t - wi * winDur) : 0);
+      },
+      wallAt:function(v){
+        if (v <= 0) return first < 0 ? 0 : first * winDur;
+        if (v >= total) return last < 0 ? ch.length / rate : (last + 1) * winDur;
+        var lo = 0, hi = nWin;
+        while (lo < hi){ var mid = (lo + hi) >> 1;
+          if (cum[mid + 1] < v) lo = mid + 1; else hi = mid; }
+        return lo * winDur + Math.max(0, v - cum[lo]);
+      }
+    };
+  }
+  /* lafz ka wazan: airaab/tatweel na gino, lambay haroof aur
+     hindson ko zyada waqt do (woh dair se bolay jatay hain) */
+  function vmWordWeight(w){
+    var t = String(w || "").replace(/[\u064B-\u065F\u0670\u0640]/g, "");
+    var letters = (t.match(/[\u0600-\u06FFA-Za-z]/g) || []).length;
+    var longV = (t.match(/[\u0627\u0648\u06CC\u06D2]/g) || []).length;
+    var digits = (t.match(/[0-9\u06F0-\u06F9]/g) || []).length;
+    return Math.max(2, letters + longV * 0.6 + digits * 5);
+  }
+  function vmTextWeight(text){
+    return String(text || "").split(/\s+/).filter(Boolean)
+      .reduce(function(a, w){ return a + vmWordWeight(w); }, 0) || 1;
+  }
+  /* har lafz kab shuru hota hai (buffer ke seconds me), asal
+     awaaz se nap kar: waqfay me highlight wahin rukta hai */
+  function vmWordTimes(buf, words){
+    var tl = vmVoicedTimeline(buf.getChannelData(0), buf.sampleRate);
+    var starts = [];
+    if (!words.length || tl.total < 0.1)
+      return { starts:words.map(function(){ return 0; }), tl:tl };
+    var wts = words.map(vmWordWeight);
+    var tot = wts.reduce(function(a,b){ return a + b; }, 0), acc = 0;
+    words.forEach(function(w, i){
+      var t = tl.wallAt(tl.total * acc / tot) - 0.03;
+      if (i === 0) t = Math.max(0, tl.firstT - 0.02);
+      if (i > 0) t = Math.max(t, starts[i - 1] + 0.05);
+      starts.push(Math.min(t, buf.duration));
+      acc += wts[i];
+    });
+    return { starts:starts, tl:tl };
+  }
+
   /* ek lambi awaaz ko cards me baanto: khamoshi wali jagah par kaato,
      khamoshi na mile to alfaaz ke hisab se */
   function vmSplitBuffer(buf, cards, actx){
     if (cards.length === 1) return [buf];
     var ch = buf.getChannelData(0), rate = buf.sampleRate, n = ch.length;
+    var tl = vmVoicedTimeline(ch, rate);
     /* khamoshi wali jagahen (jahan jumla khatam hota hai) */
-    var win = Math.floor(rate * 0.02), gaps = [], runStart = -1;
-    for (var i = 0; i + win <= n; i += win){
-      var sum = 0;
-      for (var j = i; j < i + win; j += 8) sum += ch[j] * ch[j];
-      var quiet = Math.sqrt(sum / (win / 8)) < 0.012;
+    var gaps = [], runStart = -1, winDur = tl.win / rate;
+    for (var i = 0; i <= tl.nWin; i++){
+      var quiet = i < tl.nWin && !tl.voiced[i];
       if (quiet && runStart < 0) runStart = i;
       if (!quiet && runStart >= 0){
-        if (i - runStart >= rate * 0.16 && runStart > rate * 0.4 && i < n - rate * 0.4)
-          gaps.push({ at:(runStart + i) / 2, dur:(i - runStart) / rate });
+        var dur = (i - runStart) * winDur;
+        if (dur >= 0.16 && runStart > 0 && i < tl.nWin)
+          gaps.push({ at:Math.floor((runStart + i) / 2 * tl.win), dur:dur });
         runStart = -1;
       }
     }
-    /* har card ka mutawaqqa hissa alfaaz ke wazan se */
-    var weights = cards.map(function(c){
-      return Math.max(4, String(c.spoken || "").replace(/[\s۔،.!?؟]/g, "").length);
-    });
+    /* har card ka mutawaqqa hissa alfaaz ke wazan se, VOICED waqt me
+       (khamoshi gini nahi jati, is liye andaza asal jagah ke qareeb) */
+    var weights = cards.map(function(c){ return vmTextWeight(c.spoken); });
     var totalW = weights.reduce(function(a,b){ return a + b; }, 0);
     var expect = [], acc = 0;
     for (var k = 0; k < cards.length - 1; k++){
-      acc += weights[k]; expect.push(n * acc / totalW);
+      acc += weights[k];
+      expect.push(tl.wallAt(tl.total * acc / totalW) * rate);
     }
-    /* DP: cuts hamesha tartib me, har cut apni mutawaqqa jagah ke
-       sab se qareeb khamoshi par. Purana greedy+sort tareeqa card ki
-       awaaz ko agay peeche kar deta tha (text aage, voice peeche). */
+    /* DP: cuts tartib me, har cut apni mutawaqqa jagah ke qareebi
+       khamoshi par, lekin window se bahar wala gap kabhi nahi
+       (warna card ki awaaz aglay/pichlay card me chali jati thi) */
     var cand = gaps.map(function(g){ return g.at; }).concat(expect.slice());
     cand = cand.filter(function(x, ix){ return cand.indexOf(x) === ix; })
                .sort(function(a,b){ return a - b; });
     var gapDur = {};
     gaps.forEach(function(g){ gapDur[g.at] = g.dur; });
     var K = cards.length - 1, INF = 1e18;
+    /* har hisay ki voiced duration mutawaqqa duration se milao:
+       cumulative jagah ka andaza ghalat ho tab bhi ek card ki
+       awaaz dusray card me nahi jati */
+    function segCost(fromX, toX, ki){
+      var seg = tl.voicedAt(toX / rate) - tl.voicedAt(fromX / rate);
+      var exp = tl.total * weights[ki] / totalW;
+      if (seg < 0.22) return INF;
+      var dev = (seg - exp) / Math.max(0.5, exp * 0.45);
+      return dev * dev;
+    }
+    function gapBonus(x){ return Math.min(1.0, gapDur[x] || 0) * 0.5; }
     var dp = [], par = [];
     for (var a = 0; a < K; a++){ dp.push([]); par.push([]); }
     cand.forEach(function(x, xi){
-      var cost = Math.pow((x - expect[0]) / rate, 2) - Math.min(1.2, (gapDur[x] || 0)) * 0.8;
-      dp[0][xi] = (x > rate * 0.5 && x < n - rate * 0.5) ? cost : INF;
+      var cost = segCost(0, x, 0);
+      dp[0][xi] = (x > rate * 0.35 && x < n - rate * 0.35 && cost < INF)
+        ? cost - gapBonus(x) : INF;
       par[0][xi] = -1;
     });
     for (var a2 = 1; a2 < K; a2++){
       cand.forEach(function(x, xi){
         var best = INF, bp = -1;
         cand.forEach(function(y, yi){
-          if (y >= x - rate * 0.6 || dp[a2-1][yi] >= INF) return;
-          var cst = dp[a2-1][yi] + Math.pow((x - expect[a2]) / rate, 2)
-                    - Math.min(1.2, (gapDur[x] || 0)) * 0.8;
+          if (y >= x - rate * 0.35 || dp[a2-1][yi] >= INF) return;
+          var sc = segCost(y, x, a2);
+          if (sc >= INF) return;
+          var cst = dp[a2-1][yi] + sc - gapBonus(x);
           if (cst < best){ best = cst; bp = yi; }
         });
         dp[a2][xi] = best; par[a2][xi] = bp;
@@ -5252,7 +5345,10 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
     }
     var cuts = [], lastXi = -1, lastBest = INF;
     cand.forEach(function(x, xi){
-      if (dp[K-1][xi] < lastBest){ lastBest = dp[K-1][xi]; lastXi = xi; }
+      if (dp[K-1][xi] >= INF) return;
+      var fin = segCost(x, n, cards.length - 1);
+      if (fin < INF && dp[K-1][xi] + fin < lastBest){
+        lastBest = dp[K-1][xi] + fin; lastXi = xi; }
     });
     if (lastXi < 0 || lastBest >= INF) cuts = expect.slice();
     else {
@@ -5261,9 +5357,17 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
     }
     var bounds = [0].concat(cuts, [n]), out = [];
     for (var m = 0; m < cards.length; m++){
+      /* kinare asal awaaz par rakho, chhota sa pad, taake lafz ka
+         pehla/aakhri hissa na kate aur khamoshi bhi na ghuse */
       var st = Math.floor(bounds[m]), en = Math.floor(bounds[m+1]);
-      while (st < en - rate * 0.2 && Math.abs(ch[st]) < 0.012) st += Math.floor(rate * 0.02);
-      while (en > st + rate * 0.2 && Math.abs(ch[en-1]) < 0.012) en -= Math.floor(rate * 0.02);
+      var wi0 = Math.floor(st / tl.win), wi1 = Math.ceil(en / tl.win);
+      var f = -1, l = -1;
+      for (var w2 = wi0; w2 < Math.min(tl.nWin, wi1); w2++)
+        if (tl.voiced[w2]){ if (f < 0) f = w2; l = w2; }
+      if (f >= 0){
+        st = Math.max(st, Math.floor(f * tl.win - rate * 0.04));
+        en = Math.min(en, Math.floor((l + 1) * tl.win + rate * 0.09));
+      }
       var len = Math.max(Math.floor(rate * 0.2), en - st);
       var b = actx.createBuffer(1, len, rate);
       b.getChannelData(0).set(ch.subarray(st, st + len));
@@ -7770,33 +7874,40 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
          napta hai, is liye text/voice aagay peeche nahi hotay.
          Card pehle screen par (lead), phir awaaz, phir khamoshi (tail). */
       var lead = 0.7, tail = 0.55, t = 0.35, starts = [];
-      var audioT0 = actx.currentTime + 0.3;
       buffers.forEach(function(b, i){
         starts[i] = t + lead;
-        var src = actx.createBufferSource(); src.buffer = b;
-        src.connect(dest); src.connect(actx.destination);
-        src.start(audioT0 + starts[i]);
         t = starts[i] + b.duration + tail;
       });
       var endAt = t;
+      /* har card ke lafz ka asal start waqt pehle se nap lo */
+      var cardWords = cards.map(function(c){
+        return String(c.urdu || "").split(/\s+/).filter(Boolean); });
+      var timings = buffers.map(function(b, i){ return vmWordTimes(b, cardWords[i]); });
       rec.onstop = function(){ resolve(new Blob(chunks, { type:mime.split(";")[0] })); };
+      /* recorder pehle, phir audio clock: A/V offset nahi ata */
       rec.start(250);
+      var audioT0 = actx.currentTime + 0.3;
+      buffers.forEach(function(b, i){
+        var src = actx.createBufferSource(); src.buffer = b;
+        src.connect(dest); src.connect(actx.destination);
+        src.start(audioT0 + starts[i]);
+      });
       (function frame(){
         var now = actx.currentTime - audioT0;
         var idx = 0;
         for (var i=0;i<cards.length;i++) if (now >= starts[i] - lead) idx = i;
-        var words = String(cards[idx].urdu||"").split(/\s+/).filter(Boolean);
-        var dur = buffers[idx].duration;
-        var p = Math.min(1, Math.max(0, (now - starts[idx]) / dur));
-        /* karaoke: har lafz apne wazan (haroof) ke hisab se green */
+        var words = cardWords[idx];
+        var elapsed = now - starts[idx];
+        var tm = timings[idx];
+        /* progress bhi asal awaaz se: waqfay me graphics bhi rukti hain */
+        var p = tm.tl.total > 0
+          ? Math.min(1, Math.max(0, tm.tl.voicedAt(elapsed) / tm.tl.total))
+          : Math.min(1, Math.max(0, elapsed / buffers[idx].duration));
+        /* karaoke: lafz tabhi numayan jab asal awaaz wahan pohanchay */
         var wi = -1;
-        if (now >= starts[idx] && words.length){
-          var wts = words.map(function(w){ return Math.max(2, w.length); });
-          var tot = wts.reduce(function(a,b){ return a+b; }, 0), acc2 = 0;
-          wi = words.length - 1;
+        if (elapsed >= 0 && words.length){
           for (var wi2 = 0; wi2 < words.length; wi2++){
-            acc2 += wts[wi2] / tot;
-            if (p < acc2){ wi = wi2; break; }
+            if (elapsed >= tm.starts[wi2]) wi = wi2; else break;
           }
         }
         var cardT = now - (starts[idx] - lead);
