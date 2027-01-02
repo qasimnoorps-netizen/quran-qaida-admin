@@ -1726,7 +1726,7 @@ welcome.innerHTML =
  '<div class="qq-ic">📖</div>' +
  '<h1>ParhaDo</h1>' +
  '<div class="qq-urdu">نورانی قاعدہ و قرآن مجید</div>' +
- '<p>Laptop / computer ke liye desktop version <b>v5.40</b>. Ek option chunen.</p>' +
+ '<p>Laptop / computer ke liye desktop version <b>v5.41</b>. Ek option chunen.</p>' +
  '<button type="button" class="qq-free" id="qqFreeBtn">▶ Free Version<small>Noorani Qaida aur pehla poster FREE</small></button>' +
  '<div class="qq-or">ya</div>' +
  '<h2>Gmail se Login Karen</h2>' +
@@ -1774,7 +1774,7 @@ sidebar.id = "qqSidebar";
 sidebar.setAttribute("aria-label","Desktop menu");
 sidebar.innerHTML =
  '<div class="qq-logo">📖</div><h2>ParhaDo</h2>' +
- '<div class="qq-sub">Desktop Version v5.40<br>Highlight karke parhaen</div>' +
+ '<div class="qq-sub">Desktop Version v5.41<br>Highlight karke parhaen</div>' +
  '<button type="button" class="qq-nav" data-nav="start">🏠 Home</button>' +
  '<button type="button" class="qq-nav" data-nav="home">📚 Books</button>' +
  '<button type="button" class="qq-nav" data-nav="dashboard">🎓 Dashboard</button>' +
@@ -6130,6 +6130,12 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
      bhi alag; panel ke rang theme ke 3 shades me ghoomte hain taake
      lagatar do cards ek jaisay na lagen. ===== */
   var VM_VIDEO_THEMES = {
+    simple: { label:"Simple — Sirf Text", dot:"#0f766e", pattern:"simple",
+      frame1:"#f6f4ee", frame2:"#f6f4ee", headerBg:"rgba(255,255,255,0.95)",
+      headerStroke:"#0f766e", headerText:"#1f2937", headerSub:"#0f766e",
+      track:"rgba(31,41,55,0.15)", fill:"#0f766e", headText:"#1f2937",
+      capBg:"rgba(255,255,255,0.96)", capText:"#1f2937", capHi:"#0f766e",
+      grid:"rgba(15,118,110,0.06)", palettes:["teal","olive","sand"] },
     journey: { label:"Journey Cream Tiles", dot:"#7c2d4e", pattern:"journey",
       frame1:"#fff8ee", frame2:"#fdeedd", headerBg:"rgba(255,255,255,0.95)",
       headerStroke:"#e8762d", headerText:"#5b2333", headerSub:"#0f766e",
@@ -6181,7 +6187,7 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
   };
   var VM_VIDEO_THEME_NAMES = Object.keys(VM_VIDEO_THEMES);
   function vmVideoTheme(key){
-    return VM_VIDEO_THEMES[key] || VM_VIDEO_THEMES.journey;
+    return VM_VIDEO_THEMES[key] || VM_VIDEO_THEMES.simple;
   }
   function vmThemePalette(key, idx){
     var vt = vmVideoTheme(key);
@@ -7058,6 +7064,71 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
     c.restore();
   }
 
+
+  /* ===== v5.41 Simple wala style (default) =====
+     Koi extra cheez nahi: sada background, ek safed card, card ke
+     andar sirf bola jane wala jumla proper Urdu me, lafz ba lafz
+     awaaz ke sath same same. Bola jane wala lafz sabz numayan
+     (peeche halki patti), bola gaya gehra, baqi halka. */
+  function vmDrawSimpleFrame(cv, opt, card, cardIdx, total, wordIdx, anim){
+    var c = cv.getContext("2d"), W = 1080, H = 1920;
+    var ink = "#1f2937", green = "#0f766e";
+    c.save();
+    if (opt && typeof opt._alpha === "number")
+      c.globalAlpha = Math.max(0, Math.min(1, opt._alpha));
+    c.fillStyle = "#f6f4ee"; c.fillRect(0, 0, W, H);
+    c.textAlign = "center"; c.textBaseline = "middle";
+    /* ek safed card, beech me */
+    var cardX = 70, cardY = 360, cardW = 940, cardH = 1200;
+    c.save();
+    c.shadowColor = "rgba(31,41,55,0.14)"; c.shadowBlur = 40;
+    c.shadowOffsetY = 14;
+    c.fillStyle = "#ffffff";
+    vmRoundRect(c, cardX, cardY, cardW, cardH, 48); c.fill();
+    c.restore();
+    c.strokeStyle = "rgba(15,118,110,0.25)"; c.lineWidth = 3;
+    vmRoundRect(c, cardX, cardY, cardW, cardH, 48); c.stroke();
+    /* sirf bola jane wala jumla, card ke andar proper Urdu me */
+    var words = String(card.urdu || "").split(/\s+/).filter(Boolean);
+    var fs = words.length > 14 ? 72 : 92;
+    c.font = "700 " + fs + "px 'Alvi Nastaliq','Noto Nastaliq Urdu',serif";
+    var lines = [], line = [];
+    words.forEach(function(w, wi){
+      var tt = line.map(function(o){ return o.w; }).concat([w]).join(" ");
+      if (c.measureText(tt).width > 780 && line.length){ lines.push(line); line = [{w:w, i:wi}]; }
+      else line.push({w:w, i:wi});
+    });
+    if (line.length) lines.push(line);
+    var lineH = Math.round(fs * 1.9);
+    var startY = cardY + cardH/2 - (lines.length - 1) * lineH / 2;
+    lines.forEach(function(ln, li){
+      var widths = ln.map(function(o){ return c.measureText(o.w).width; });
+      var totalW = widths.reduce(function(a, b){ return a + b; }, 0) + (ln.length - 1) * 26;
+      var cx = W/2 + totalW/2; /* RTL */
+      ln.forEach(function(o, oi){
+        cx -= widths[oi]/2;
+        var cy = startY + li * lineH;
+        if (o.i === wordIdx){
+          c.fillStyle = "rgba(15,118,110,0.14)";
+          vmRoundRect(c, cx - widths[oi]/2 - 16, cy - fs * 0.72,
+                      widths[oi] + 32, fs * 1.44, 24); c.fill();
+          c.fillStyle = green;
+        } else {
+          c.fillStyle = (wordIdx >= 0 && o.i < wordIdx)
+            ? ink : "rgba(31,41,55,0.35)";
+        }
+        c.fillText(o.w, cx, cy);
+        cx -= widths[oi]/2 + 26;
+      });
+    });
+    c.textBaseline = "alphabetic";
+    c.restore();
+  }
+
+    if (vt0.pattern === "simple"){
+      vmDrawSimpleFrame(cv, opt, card, cardIdx, total, wordIdx, anim);
+      return;
+    }
     if (vt0.pattern === "journey"){
       vmDrawJourneyFrame(cv, opt, card, cardIdx, total, wordIdx, anim);
       return;
@@ -7249,10 +7320,10 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
       requestAnimationFrame(sizeInk); return;
     }
     var key = vmKey();
-    var name = "", phone = "", vmTheme = "journey";
+    var name = "", phone = "", vmTheme = "simple";
     try { name = localStorage.getItem("qq_vm_name") || ""; phone = localStorage.getItem("qq_vm_phone") || "";
-          vmTheme = localStorage.getItem("qq_vm_theme_v3") || "journey"; } catch(e){}
-    if (!VM_VIDEO_THEMES[vmTheme]) vmTheme = "journey";
+          vmTheme = localStorage.getItem("qq_vm_theme_v4") || "simple"; } catch(e){}
+    if (!VM_VIDEO_THEMES[vmTheme]) vmTheme = "simple";
     var themeBtns = VM_VIDEO_THEME_NAMES.map(function(tk){
       var th = VM_VIDEO_THEMES[tk];
       return '<button type="button" class="dash-btn small vm-theme-btn" data-theme="' + tk + '" ' +
@@ -7329,7 +7400,7 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
     Array.prototype.forEach.call(document.querySelectorAll(".vm-theme-btn"), function(btn){
       btn.addEventListener("click", function(){
         vmTheme = btn.getAttribute("data-theme");
-        try { localStorage.setItem("qq_vm_theme_v3", vmTheme); } catch(e){}
+        try { localStorage.setItem("qq_vm_theme_v4", vmTheme); } catch(e){}
         Array.prototype.forEach.call(document.querySelectorAll(".vm-theme-btn"), function(b){
           var on = b.getAttribute("data-theme") === vmTheme;
           b.style.outline = on ? "3px solid #f5c542" : "";
@@ -7344,7 +7415,7 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
       var pt = (performance.now() - pvStart) / 1000;
       var cyc = pt % 4.5;
       var pvOpt = opt();
-      var pvCard = vmTheme === "journey"
+      var pvCard = (vmTheme === "journey" || vmTheme === "simple")
         ? { headline:"مد کے قاعدے", urdu:"مد کو دو حرکات کے برابر کھینچ کر پڑھیں", graphic:"tajweed",
             items:["مَا","مُو","مِی","مَٰ"], points:[], misal:"", label:"MADD",
             icons:["book","mic","star"], layout:"tiles", anim:"pop", big:"مَا",
@@ -7403,7 +7474,7 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
       try {
         localStorage.setItem("qq_vm_name", $("vmName").value.trim());
         localStorage.setItem("qq_vm_phone", $("vmPhone").value.trim());
-        localStorage.setItem("qq_vm_theme_v3", vmTheme);
+        localStorage.setItem("qq_vm_theme_v4", vmTheme);
       } catch(e){}
       vmState.busy = true; $("vmOutBtns").style.display = "none";
       msg.textContent = "Script tayyar ho rahi hai…"; vmProgress(8, "Qadam 1/4 · Script aur graphics ka plan ban raha hai…");
