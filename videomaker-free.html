@@ -1728,7 +1728,7 @@ welcome.innerHTML =
  '<div class="qq-ic">📖</div>' +
  '<h1>ParhaDo</h1>' +
  '<div class="qq-urdu">نورانی قاعدہ و قرآن مجید</div>' +
- '<p>Laptop / computer ke liye desktop version <b>v5.39</b>. Ek option chunen.</p>' +
+ '<p>Laptop / computer ke liye desktop version <b>v5.40</b>. Ek option chunen.</p>' +
  '<button type="button" class="qq-free" id="qqFreeBtn">▶ Free Version<small>Noorani Qaida aur pehla poster FREE</small></button>' +
  '<div class="qq-or">ya</div>' +
  '<h2>Gmail se Login Karen</h2>' +
@@ -1776,7 +1776,7 @@ sidebar.id = "qqSidebar";
 sidebar.setAttribute("aria-label","Desktop menu");
 sidebar.innerHTML =
  '<div class="qq-logo">📖</div><h2>ParhaDo</h2>' +
- '<div class="qq-sub">Desktop Version v5.39<br>Highlight karke parhaen</div>' +
+ '<div class="qq-sub">Desktop Version v5.40<br>Highlight karke parhaen</div>' +
  '<button type="button" class="qq-nav" data-nav="start">🏠 Home</button>' +
  '<button type="button" class="qq-nav" data-nav="home">📚 Books</button>' +
  '<button type="button" class="qq-nav" data-nav="dashboard">🎓 Dashboard</button>' +
@@ -6800,7 +6800,8 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
      harf tiles grid me ek ek karke pop/fade (ek harf ho to halka
      daira), badge pill aur us ke neeche harakaat jitni pill bars,
      choice scene me do option box, chuna hua numayan border se,
-     neeche caption bar me bola jane wala jumla awaaz ke sath. */
+     bottom wala text safed card ke andar neeche proper Urdu me,
+     lafz ba lafz awaaz ke sath (v5.40). */
   function vmDrawJourneyFrame(cv, opt, card, cardIdx, total, wordIdx, anim){
     var at = anim && typeof anim.t === "number" ? anim.t : 1.2;
     var ap = anim && typeof anim.p === "number" ? anim.p : 0;
@@ -6856,7 +6857,7 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
     c.fillStyle = amber; c.fillRect(-12, -12, 24, 24); c.restore();
 
     /* beech me bara safed gol kono wala card */
-    var cardX = 90, cardY = 540, cardW = 900, cardH = 720;
+    var cardX = 90, cardY = 540, cardW = 900, cardH = 980;
     c.save();
     c.shadowColor = "rgba(91,35,51,0.20)"; c.shadowBlur = 44;
     c.shadowOffsetY = 16;
@@ -6870,7 +6871,7 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
     if (!items.length && card.big) items = [String(card.big)];
     var isChoice = (card.layout === "compare" || card.chosen === 0 || card.chosen === 1) &&
                    items.length >= 2;
-    var innerCy = cardY + 330;
+    var innerCy = cardY + 270;
     if (isChoice){
       /* do option box, chuna hua numayan border se (pehla dayen, RTL) */
       var opts2 = items.slice(0, 2);
@@ -6912,11 +6913,11 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
         c.translate(W/2, innerCy);
         var sc1 = 0.8 + 0.2 * vmEaseOutBack(e1); c.scale(sc1, sc1);
         c.fillStyle = "#e6f4f1";
-        c.beginPath(); c.arc(0, 0, 250, 0, Math.PI * 2); c.fill();
+        c.beginPath(); c.arc(0, 0, 235, 0, Math.PI * 2); c.fill();
         c.strokeStyle = "rgba(15,118,110,0.45)"; c.lineWidth = 4;
-        c.beginPath(); c.arc(0, 0, 250, 0, Math.PI * 2); c.stroke();
+        c.beginPath(); c.arc(0, 0, 235, 0, Math.PI * 2); c.stroke();
         c.strokeStyle = "rgba(232,118,45,0.5)"; c.lineWidth = 3;
-        c.beginPath(); c.arc(0, 0, 286, 0, Math.PI * 2); c.stroke();
+        c.beginPath(); c.arc(0, 0, 270, 0, Math.PI * 2); c.stroke();
         var ur1 = /[\u0600-\u06FF]/.test(items[0]);
         c.fillStyle = teal;
         vmFitFont(c, items[0], 420, ur1 ? 260 : 170, ur1, "800");
@@ -6930,7 +6931,7 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
       var rows = Math.ceil(n / cols);
       var gap = 34;
       var tw = Math.min(330, (cardW - 150 - (cols - 1) * gap) / cols);
-      var th = Math.min(300, (520 - (rows - 1) * gap) / rows);
+      var th = Math.min(290, (450 - (rows - 1) * gap) / rows);
       items.forEach(function(it, i){
         var e = vmAt(ap, at, 0.1 + i * 0.16);
         if (e <= 0) return;
@@ -6959,10 +6960,10 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
       });
     }
 
-    /* badge pill card ke neeche kinare par */
+    /* badge pill card ke andar, caption se upar */
     var badge = String(card.badge || "").trim();
     var harakaat = [2,4,6].indexOf(Number(card.harakaat)) > -1 ? Number(card.harakaat) : 0;
-    var badgeY = cardY + cardH - 6;
+    var badgeY = cardY + 580;
     if (badge){
       var be = vmAt(ap, at, 0.45);
       if (be > 0){
@@ -7018,37 +7019,40 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
       for (var d = 0; d < total; d++){
         c.fillStyle = d === cardIdx ? coral : "rgba(91,35,51,0.28)";
         c.beginPath();
-        c.arc(dotX + d * dotGap, 1478, d === cardIdx ? 10 : 7, 0, Math.PI * 2);
+        c.arc(dotX + d * dotGap, 1590, d === cardIdx ? 10 : 7, 0, Math.PI * 2);
         c.fill();
       }
     }
 
-    /* neeche caption bar: bola jane wala jumla, lafz awaaz ke sath */
-    var capY = 1530, capH = 250;
-    c.fillStyle = ink;
-    vmRoundRect(c, 70, capY, W - 140, capH, 40); c.fill();
-    c.strokeStyle = "rgba(255,176,32,0.65)"; c.lineWidth = 3;
-    vmRoundRect(c, 70, capY, W - 140, capH, 40); c.stroke();
+    /* bottom wala text safed card ke andar neeche, proper Urdu me:
+       bola jane wala jumla, lafz ba lafz awaaz ke sath (karaoke) */
+    var capY = cardY + cardH - 232, capH = 192;
+    c.fillStyle = "#fff7e8";
+    vmRoundRect(c, cardX + 42, capY, cardW - 84, capH, 34); c.fill();
+    c.strokeStyle = "rgba(232,118,45,0.45)"; c.lineWidth = 3;
+    vmRoundRect(c, cardX + 42, capY, cardW - 84, capH, 34); c.stroke();
+    c.fillStyle = coral;
+    vmRoundRect(c, W/2 - 60, capY - 4, 120, 8, 4); c.fill();
     var words = String(card.urdu || "").split(/\s+/).filter(Boolean);
-    c.font = "700 62px 'Alvi Nastaliq','Noto Nastaliq Urdu',serif";
+    c.font = "700 58px 'Alvi Nastaliq','Noto Nastaliq Urdu',serif";
     var lines = [], line = [];
     words.forEach(function(w, wi){
       var tt = line.map(function(o){ return o.w; }).concat([w]).join(" ");
-      if (c.measureText(tt).width > 820 && line.length){ lines.push(line); line = [{w:w, i:wi}]; }
+      if (c.measureText(tt).width > 760 && line.length){ lines.push(line); line = [{w:w, i:wi}]; }
       else line.push({w:w, i:wi});
     });
     if (line.length) lines.push(line);
     lines = lines.slice(0, 2);
-    var startCapY = capY + capH/2 - (lines.length - 1) * 62;
+    var startCapY = capY + capH/2 - (lines.length - 1) * 58 + 4;
     lines.forEach(function(ln, li){
       var widths = ln.map(function(o){ return c.measureText(o.w).width; });
       var totalW = widths.reduce(function(a, b){ return a + b; }, 0) + (ln.length - 1) * 22;
       var cx = W/2 + totalW/2; /* RTL */
       ln.forEach(function(o, oi){
         cx -= widths[oi]/2;
-        c.fillStyle = o.i === wordIdx ? amber
-          : (wordIdx >= 0 && o.i < wordIdx) ? "#ffffff" : "rgba(255,255,255,0.55)";
-        c.fillText(o.w, cx, startCapY + li * 124);
+        c.fillStyle = o.i === wordIdx ? coral
+          : (wordIdx >= 0 && o.i < wordIdx) ? ink : "rgba(91,35,51,0.42)";
+        c.fillText(o.w, cx, startCapY + li * 116);
         cx -= widths[oi]/2 + 22;
       });
     });
