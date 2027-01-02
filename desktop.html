@@ -429,7 +429,8 @@
   /* ---------- Author page (branding sirf yahan) ---------- */
 
   /* ---------- Poster Banayen ---------- */
-  body.view-poster .toolbar{ display:none; }
+  body.view-poster .toolbar, body.view-videomaker .toolbar{ display:none; }
+  body.view-videomaker{ padding-bottom:calc(24px + var(--bottom-pad)); }
   body.view-poster{ padding-bottom:calc(24px + var(--bottom-pad)); }
   .poster-wrap{ max-width:560px; margin:14px auto 0; }
   .poster-wrap label{ display:block; font-weight:900; font-size:15px; margin:12px 2px 6px; }
@@ -1696,7 +1697,7 @@ welcome.innerHTML =
  '<div class="qq-ic">📖</div>' +
  '<h1>ParhaDo</h1>' +
  '<div class="qq-urdu">نورانی قاعدہ و قرآن مجید</div>' +
- '<p>Laptop / computer ke liye desktop version <b>v5.27</b>. Ek option chunen.</p>' +
+ '<p>Laptop / computer ke liye desktop version <b>v5.28</b>. Ek option chunen.</p>' +
  '<button type="button" class="qq-free" id="qqFreeBtn">▶ Free Version<small>Noorani Qaida aur pehla poster FREE</small></button>' +
  '<div class="qq-or">ya</div>' +
  '<h2>Gmail se Login Karen</h2>' +
@@ -1744,7 +1745,7 @@ sidebar.id = "qqSidebar";
 sidebar.setAttribute("aria-label","Desktop menu");
 sidebar.innerHTML =
  '<div class="qq-logo">📖</div><h2>ParhaDo</h2>' +
- '<div class="qq-sub">Desktop Version v5.27<br>Highlight karke parhaen</div>' +
+ '<div class="qq-sub">Desktop Version v5.28<br>Highlight karke parhaen</div>' +
  '<button type="button" class="qq-nav" data-nav="start">🏠 Home</button>' +
  '<button type="button" class="qq-nav" data-nav="home">📚 Books</button>' +
  '<button type="button" class="qq-nav" data-nav="dashboard">🎓 Dashboard</button>' +
@@ -3079,6 +3080,7 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
     document.body.classList.toggle("view-dashboard", state.view==="dashboard");
     document.body.classList.toggle("view-admin", state.view==="admin");
     document.body.classList.toggle("view-poster", state.view==="poster");
+    document.body.classList.toggle("view-videomaker", state.view==="videomaker");
     document.body.classList.toggle("page-open", pageOpen());
     if (!pageOpen()) document.body.classList.remove("tools-open");
     document.documentElement.classList.toggle("page-open", pageOpen());
@@ -3244,6 +3246,7 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
     else if (state.view==="dashboard") renderDashboard();
     else if (state.view==="admin") renderAdmin();
     else if (state.view==="poster") renderPoster();
+    else if (state.view==="videomaker") renderVideoMaker();
     else if (state.view==="pages") renderPages();
     else if (isBookView()) renderBook(state.view);
     else renderLesson();
@@ -3418,7 +3421,7 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
     state.tiles = []; state.current = -1;
     sectionsEl.innerHTML = "";
     $("topTitle").textContent = "ParhaDo";
-    $("topSub").textContent = "Books · Dashboard · Poster";
+    $("topSub").textContent = "Books · Dashboard · Poster · Video Maker";
     $("lessonUrdu").textContent = "نورانی قاعدہ و قرآن مجید";
     $("lessonDesc").textContent = "Ek option chunen.";
     $("lessonTip").style.display = "none";
@@ -3431,7 +3434,9 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
       ["🎨","Poster", free ? (posterFreeUsed()
                               ? "🔒 Mazeed poster login se"
                               : "Pehla poster FREE")
-                           : "Text likhen · PNG save / share","poster"]
+                           : "Text likhen · PNG save / share","poster"],
+      ["🎬","Video Maker", free ? "🔒 Gmail login se khulega"
+                              : "Text likhen · video khud banegi","videomaker"]
     ];
     if (isAdmin())
       opts.unshift(["👑","Admin System","Users access · Kitaben manage · Token","admin"]);
@@ -5003,6 +5008,354 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
     var m = $("posterMsg"); if (m) m.textContent = "Tasveer nahi lag saki, dobara koshish karen.";
   };
   function posterPng(){ var cv = $("posterCanvas"); return cv ? cv.toDataURL("image/png") : ""; }
+  /* ---------------- v5.28 Video Maker ----------------
+     User apna toota phoota text likhta hai, app Day 21 style ki
+     video banati hai. Awaaz user ki APNI AI Studio key se banti hai:
+     key sirf isi device ke localStorage me rehti hai, kahin bheji
+     nahi jati, code me hardcode nahi hai. */
+  var vmState = { busy:false, blob:null, blobUrl:null, cards:null };
+  function vmKey(){ try { return localStorage.getItem("qq_vm_tts_key") || ""; } catch(e){ return ""; } }
+  function vmSetKey(k){ try { if(k) localStorage.setItem("qq_vm_tts_key", k); else localStorage.removeItem("qq_vm_tts_key"); } catch(e){} }
+  function vmEsc(s){ return String(s||"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;"); }
+
+  /* toota phoota text -> cards (local fallback, baghair AI ke) */
+  function vmLocalCards(text){
+    var raw = String(text||"").replace(/\r/g,"").trim();
+    var parts = raw.split(/\n+/).map(function(s){return s.trim();}).filter(Boolean);
+    if (parts.length < 2)
+      parts = raw.split(/(?<=[.!?؟۔])\s+/).map(function(s){return s.trim();}).filter(Boolean);
+    var cards = [];
+    parts.forEach(function(p){
+      var words = p.split(/\s+/);
+      while (words.length > 16){ cards.push(words.slice(0,16).join(" ")); words = words.slice(16); }
+      if (words.length) cards.push(words.join(" "));
+    });
+    if (!cards.length) cards = [raw];
+    return cards.slice(0,10).map(function(c, i){
+      var urdu = /[\u0600-\u06FF]/.test(c);
+      var head = urdu ? ("Step " + (i+1)) :
+        c.replace(/[^A-Za-z0-9 ]/g,"").split(/\s+/).slice(0,5).join(" ");
+      return { headline: head || ("Step " + (i+1)), urdu: c, spoken: c };
+    });
+  }
+
+  /* user ki key se text ko proper script/cards me badlo (fail ho to local) */
+  function vmAiCards(key, text){
+    var prompt = "Tum ek Urdu video script writer ho. Neeche user ka toota phoota text hai. " +
+      "Isay proper, saaf script me badal kar 4 se 8 cards banao. Har card: headline (Roman Urdu, 3-6 alfaaz), " +
+      "urdu (Urdu script me wohi jumla jo bola jayega, 8-16 alfaaz). Pehla card hook ho, aakhri card me share/comment ki dawat ho. " +
+      "Sirf JSON array wapas karo, koi aur text nahi: [{\"headline\":\"...\",\"urdu\":\"...\"}]\n\nText:\n" + text;
+    return fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent", {
+      method:"POST",
+      headers:{ "Content-Type":"application/json", "x-goog-api-key":key },
+      body: JSON.stringify({ contents:[{ parts:[{ text:prompt }] }],
+        generationConfig:{ responseMimeType:"application/json" } })
+    }).then(function(r){ if(!r.ok) throw new Error("ai " + r.status); return r.json(); })
+    .then(function(j){
+      var t = j.candidates[0].content.parts[0].text;
+      var arr = JSON.parse(t);
+      if (!Array.isArray(arr) || !arr.length) throw new Error("ai empty");
+      return arr.slice(0,10).map(function(c){
+        return { headline:String(c.headline||"").slice(0,60),
+                 urdu:String(c.urdu||""), spoken:String(c.urdu||"") };
+      }).filter(function(c){ return c.urdu; });
+    });
+  }
+
+  /* ek card ki awaaz user ki key se (Charon) -> AudioBuffer */
+  function vmTts(key, text, actx){
+    return fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash-tts:generateContent", {
+      method:"POST",
+      headers:{ "Content-Type":"application/json", "x-goog-api-key":key },
+      body: JSON.stringify({
+        contents:[{ parts:[{ text:text }] }],
+        generationConfig:{ responseModalities:["AUDIO"],
+          speechConfig:{ voiceConfig:{ prebuiltVoiceConfig:{ voiceName:"Charon" } } } }
+      })
+    }).then(function(r){
+      if(!r.ok) return r.text().then(function(t){ throw new Error("TTS " + r.status + " " + t.slice(0,160)); });
+      return r.json();
+    }).then(function(j){
+      var part = j.candidates[0].content.parts[0].inlineData;
+      var bin = atob(part.data), bytes = new Uint8Array(bin.length);
+      for (var i=0;i<bin.length;i++) bytes[i] = bin.charCodeAt(i);
+      var rate = 24000, m = /rate=(\d+)/.exec(part.mimeType||"");
+      if (m) rate = parseInt(m[1],10);
+      var n = Math.floor(bytes.length/2);
+      var buf = actx.createBuffer(1, n, rate), ch = buf.getChannelData(0);
+      var dv = new DataView(bytes.buffer);
+      for (var k=0;k<n;k++) ch[k] = dv.getInt16(k*2, true) / 32768;
+      return buf;
+    });
+  }
+
+  function vmRoundRect(c,x,y,w,h,r){
+    c.beginPath(); c.moveTo(x+r,y); c.arcTo(x+w,y,x+w,y+h,r); c.arcTo(x+w,y+h,x,y+h,r);
+    c.arcTo(x,y+h,x,y,r); c.arcTo(x,y,x+w,y,r); c.closePath();
+  }
+  function vmWrap(c, text, maxW){
+    var words = String(text).split(/\s+/), lines = [], line = "";
+    words.forEach(function(w){
+      var t = line ? line + " " + w : w;
+      if (c.measureText(t).width > maxW && line){ lines.push(line); line = w; } else line = t;
+    });
+    if (line) lines.push(line);
+    return lines;
+  }
+
+  /* ek frame draw karo: teal bg, header, progress, headline,
+     CENTRE par Nastaliq karaoke caption (bola lafz green) */
+  function vmDrawFrame(cv, opt, card, cardIdx, total, wordIdx){
+    var c = cv.getContext("2d"), W = 1080, H = 1920;
+    var g = c.createLinearGradient(0,0,0,H);
+    g.addColorStop(0,"#06303a"); g.addColorStop(1,"#04222b");
+    c.fillStyle = g; c.fillRect(0,0,W,H);
+    c.strokeStyle = "rgba(94,234,212,0.07)"; c.lineWidth = 1;
+    for (var x=0;x<=W;x+=60){ c.beginPath(); c.moveTo(x,0); c.lineTo(x,H); c.stroke(); }
+    for (var y=0;y<=H;y+=60){ c.beginPath(); c.moveTo(0,y); c.lineTo(W,y); c.stroke(); }
+    /* header */
+    c.fillStyle = "rgba(6,44,54,0.92)"; vmRoundRect(c,40,36,1000,160,34); c.fill();
+    c.strokeStyle = "#2dd4bf"; c.lineWidth = 3; vmRoundRect(c,40,36,1000,160,34); c.stroke();
+    if (opt.photoImg){
+      c.save(); c.beginPath(); c.arc(126,116,62,0,Math.PI*2); c.clip();
+      c.drawImage(opt.photoImg,64,54,124,124); c.restore();
+    } else {
+      c.fillStyle = "#0b6b4f"; c.beginPath(); c.arc(126,116,62,0,Math.PI*2); c.fill();
+      c.fillStyle = "#fff"; c.font = "900 64px Poppins, sans-serif";
+      c.textAlign = "center"; c.textBaseline = "middle";
+      c.fillText((opt.name||"P").trim().charAt(0).toUpperCase(), 126, 120);
+    }
+    c.strokeStyle = "#2dd4bf"; c.lineWidth = 4;
+    c.beginPath(); c.arc(126,116,62,0,Math.PI*2); c.stroke();
+    c.textAlign = "left"; c.textBaseline = "alphabetic";
+    c.fillStyle = "#ffffff"; c.font = "800 52px Poppins, sans-serif";
+    c.fillText(opt.name || "ParhaDo", 220, 112);
+    c.fillStyle = "#9adbc8"; c.font = "600 38px Poppins, sans-serif";
+    c.fillText(opt.phone || "", 220, 164);
+    /* progress bar */
+    var segW = (1000 - (total-1)*12) / total;
+    for (var i=0;i<total;i++){
+      c.fillStyle = i <= cardIdx ? "#22c55e" : "rgba(255,255,255,0.22)";
+      vmRoundRect(c, 40 + i*(segW+12), 228, segW, 14, 7); c.fill();
+    }
+    /* headline */
+    c.textAlign = "center"; c.fillStyle = "#ffffff";
+    c.font = "900 84px Poppins, sans-serif";
+    var hl = vmWrap(c, card.headline || "", 940).slice(0,3);
+    hl.forEach(function(l, i){ c.fillText(l, W/2, 420 + i*100); });
+    /* CENTRE karaoke caption */
+    var words = String(card.urdu||"").split(/\s+/).filter(Boolean);
+    c.font = "700 58px 'Noto Nastaliq Urdu', serif";
+    var lines = [], line = [];
+    words.forEach(function(w, wi){
+      var t = line.map(function(o){return o.w;}).concat([w]).join(" ");
+      if (c.measureText(t).width > 880 && line.length){ lines.push(line); line = [{w:w,i:wi}]; }
+      else line.push({w:w,i:wi});
+    });
+    if (line.length) lines.push(line);
+    var lineH = 118, capH = lines.length*lineH + 56;
+    var capY = H/2 - capH/2;
+    c.fillStyle = "rgba(3,26,32,0.88)"; vmRoundRect(c,60,capY,960,capH,36); c.fill();
+    c.strokeStyle = "rgba(45,212,191,0.65)"; c.lineWidth = 2;
+    vmRoundRect(c,60,capY,960,capH,36); c.stroke();
+    c.textBaseline = "middle";
+    lines.forEach(function(ln, li){
+      var widths = ln.map(function(o){ return c.measureText(o.w).width; });
+      var totalW = widths.reduce(function(a,b){return a+b;},0) + (ln.length-1)*22;
+      var cx = W/2 + totalW/2; /* RTL: pehla lafz dayen taraf */
+      ln.forEach(function(o, oi){
+        cx -= widths[oi]/2;
+        c.fillStyle = o.i === wordIdx ? "#4ade80" : "#ffffff";
+        c.fillText(o.w, cx, capY + 28 + lineH/2 + li*lineH);
+        cx -= widths[oi]/2 + 22;
+      });
+    });
+    c.textBaseline = "alphabetic";
+    c.fillStyle = "rgba(154,219,200,0.85)"; c.font = "600 34px Poppins, sans-serif";
+    c.fillText("ParhaDo Video Maker", W/2, H - 90);
+  }
+
+  function renderVideoMaker(){
+    try { navTrack(); } catch(e){}
+    state.tiles = []; state.current = -1;
+    sectionsEl.innerHTML = "";
+    $("topTitle").textContent = "Video Maker";
+    $("topSub").textContent = "Text likhen · video ban jayegi";
+    $("lessonUrdu").textContent = "ویڈیو بنائیں";
+    $("lessonDesc").textContent = "Apna text likhen, proper video khud ban jayegi.";
+    $("lessonTip").style.display = "none";
+    var wrap = document.createElement("div"); wrap.className = "poster-wrap";
+    sectionsEl.appendChild(wrap);
+    if (!hasAccess()){
+      wrap.innerHTML =
+        '<div class="free-note">🔒 Video Maker Gmail login se khulega. ' +
+        'Access na ho to Rs 500 fees Aqib Shahzad 0311 1991882 par pay karke lifetime access len.</div>' +
+        '<button type="button" class="author-back" id="vmBack">← Home Par Wapas Jayen</button>';
+      $("vmBack").addEventListener("click", function(){ goView("start"); });
+      requestAnimationFrame(sizeInk); return;
+    }
+    var key = vmKey();
+    var name = "", phone = "";
+    try { name = localStorage.getItem("qq_vm_name") || ""; phone = localStorage.getItem("qq_vm_phone") || ""; } catch(e){}
+    wrap.innerHTML =
+      (key ? "" :
+        '<div class="free-note" id="vmKeyBox"><b>🔑 Pehle apni TTS key add karen</b><br>' +
+        '1) Browser me <b>aistudio.google.com/apikey</b> kholen, apni Gmail se login karen.<br>' +
+        '2) <b>Create API key</b> dabayen, key copy karen.<br>' +
+        '3) Neeche box me paste karke Save karen. Key sirf aap ke is device me mehfooz rahegi, kahin bheji nahi jayegi.</div>') +
+      '<label for="vmKeyInput">Apni TTS key' + (key ? " (lagi hui hai ✓ — badalni ho to nayi likhen)" : "") + '</label>' +
+      '<input type="password" id="vmKeyInput" placeholder="AIza..." autocomplete="off" />' +
+      '<div class="poster-btns"><button type="button" class="dash-btn gold" id="vmKeySave">🔑 Key Save Karen</button>' +
+      (key ? '<button type="button" class="dash-btn ghost" id="vmKeyRemove">Key Hatayen</button>' : "") + '</div>' +
+      '<label for="vmName">Aap ka naam (video ke upar ayega)</label>' +
+      '<input type="text" id="vmName" placeholder="Misal: Aqib Shahzad" value="' + vmEsc(name) + '" />' +
+      '<label for="vmPhone">Number (video ke upar ayega)</label>' +
+      '<input type="tel" id="vmPhone" placeholder="Misal: 0311 1991882" value="' + vmEsc(phone) + '" />' +
+      '<label for="vmPhoto">Apni tasveer (chahen to)</label>' +
+      '<input type="file" id="vmPhoto" accept="image/*" />' +
+      '<label for="vmText">Apna text likhen (toota phoota bhi chalega)</label>' +
+      '<textarea id="vmText" rows="6" placeholder="Misal: online quran parhana hai bachon ko qaida se shuru karen roz thora parhayen..."></textarea>' +
+      '<div class="poster-btns"><button type="button" class="dash-btn gold wide" id="vmMakeBtn">🎬 Video Banayen</button></div>' +
+      '<canvas id="vmCanvas" width="1080" height="1920" style="width:100%;max-width:360px;display:block;margin:12px auto;border-radius:18px"></canvas>' +
+      '<div class="poster-msg" id="vmMsg" aria-live="polite"></div>' +
+      '<div class="poster-btns" id="vmOutBtns" style="display:none">' +
+      '<button type="button" class="dash-btn" id="vmSaveBtn">⬇ Video Save Karen</button>' +
+      '<button type="button" class="dash-btn wide" id="vmShareBtn">↗ Share Karen (WhatsApp waghera)</button></div>' +
+      '<button type="button" class="author-back" id="vmBack">← Home Par Wapas Jayen</button>';
+    var msg = $("vmMsg"), cv = $("vmCanvas");
+    var photoImg = null;
+    try {
+      var savedPhoto = localStorage.getItem("qq_vm_photo");
+      if (savedPhoto){ photoImg = new Image(); photoImg.onload = drawPreview; photoImg.src = savedPhoto; }
+    } catch(e){}
+    function opt(){ return { name:$("vmName").value.trim(), phone:$("vmPhone").value.trim(), photoImg:photoImg }; }
+    function drawPreview(){
+      vmDrawFrame(cv, opt(), { headline:"Aap Ki Video", urdu:"اپنا متن لکھیں، ویڈیو خود بن جائے گی" }, 0, 5, 2);
+    }
+    drawPreview();
+    $("vmPhoto").addEventListener("change", function(){
+      var f = this.files && this.files[0]; if (!f) return;
+      var rd = new FileReader();
+      rd.onload = function(){
+        photoImg = new Image();
+        photoImg.onload = drawPreview;
+        photoImg.src = rd.result;
+        try { localStorage.setItem("qq_vm_photo", rd.result); } catch(e){}
+      };
+      rd.readAsDataURL(f);
+    });
+    $("vmKeySave").addEventListener("click", function(){
+      var k = $("vmKeyInput").value.trim();
+      if (!k){ msg.textContent = "Pehle key likhen."; return; }
+      vmSetKey(k); msg.textContent = "Key save ho gayi ✓ Ab text likh kar Video Banayen dabayen.";
+      renderVideoMaker();
+    });
+    if ($("vmKeyRemove")) $("vmKeyRemove").addEventListener("click", function(){
+      vmSetKey(""); renderVideoMaker();
+    });
+    $("vmBack").addEventListener("click", function(){ goView("start"); });
+    $("vmSaveBtn").addEventListener("click", function(){
+      if (!vmState.blobUrl) return;
+      var a = document.createElement("a");
+      a.href = vmState.blobUrl;
+      a.download = "ParhaDo-Video." + (vmState.blob.type.indexOf("mp4") > -1 ? "mp4" : "webm");
+      document.body.appendChild(a); a.click(); a.remove();
+    });
+    $("vmShareBtn").addEventListener("click", function(){
+      if (!vmState.blob) return;
+      var file = new File([vmState.blob], "ParhaDo-Video." +
+        (vmState.blob.type.indexOf("mp4") > -1 ? "mp4" : "webm"), { type:vmState.blob.type });
+      if (navigator.canShare && navigator.canShare({ files:[file] }))
+        navigator.share({ files:[file], title:"ParhaDo Video" }).catch(function(){});
+      else msg.textContent = "Share yahan nahi ho raha — pehle Save karen, phir WhatsApp se bhejen.";
+    });
+    $("vmMakeBtn").addEventListener("click", function(){
+      if (vmState.busy) return;
+      var k = vmKey(), text = $("vmText").value.trim();
+      if (!k){ msg.textContent = "🔑 Pehle apni TTS key add karen (upar box me)."; return; }
+      if (text.length < 10){ msg.textContent = "Pehle apna text likhen."; return; }
+      try {
+        localStorage.setItem("qq_vm_name", $("vmName").value.trim());
+        localStorage.setItem("qq_vm_phone", $("vmPhone").value.trim());
+      } catch(e){}
+      vmState.busy = true; $("vmOutBtns").style.display = "none";
+      msg.textContent = "Script tayyar ho rahi hai…";
+      vmAiCards(k, text).catch(function(){ return vmLocalCards(text); })
+      .then(function(cards){
+        vmState.cards = cards;
+        msg.textContent = cards.length + " cards ban gaye. Awaaz ban rahi hai…";
+        var actx = new (window.AudioContext || window.webkitAudioContext)();
+        if (actx.resume) actx.resume();
+        var buffers = [];
+        var chain = Promise.resolve();
+        cards.forEach(function(card, i){
+          chain = chain.then(function(){
+            msg.textContent = "Awaaz ban rahi hai… (" + (i+1) + "/" + cards.length + ")";
+            return vmTts(k, card.spoken, actx).then(function(b){ buffers[i] = b; });
+          });
+        });
+        return chain.then(function(){ return { cards:cards, buffers:buffers, actx:actx }; });
+      })
+      .then(function(res){
+        msg.textContent = "Video record ho rahi hai… page khula rakhen.";
+        return vmRecord(cv, opt(), res.cards, res.buffers, res.actx);
+      })
+      .then(function(blob){
+        vmState.blob = blob;
+        if (vmState.blobUrl) URL.revokeObjectURL(vmState.blobUrl);
+        vmState.blobUrl = URL.createObjectURL(blob);
+        $("vmOutBtns").style.display = "";
+        msg.textContent = "✅ Video tayyar hai! Save ya Share karen.";
+      })
+      .catch(function(err){
+        msg.textContent = "Masla aa gaya: " + (err && err.message ? err.message : err) +
+          " — key aur internet check karke dobara koshish karen.";
+      })
+      .then(function(){ vmState.busy = false; });
+    });
+    requestAnimationFrame(sizeInk);
+  }
+
+  /* canvas + awaaz record karke video blob banao (1080x1920) */
+  function vmRecord(cv, opt, cards, buffers, actx){
+    return new Promise(function(resolve, reject){
+      var dest = actx.createMediaStreamDestination();
+      var stream = cv.captureStream(30);
+      dest.stream.getAudioTracks().forEach(function(t){ stream.addTrack(t); });
+      var mime = "";
+      ["video/mp4;codecs=avc1,mp4a.40.2","video/mp4","video/webm;codecs=vp9,opus","video/webm"]
+        .forEach(function(m){ if (!mime && window.MediaRecorder && MediaRecorder.isTypeSupported(m)) mime = m; });
+      if (!mime){ reject(new Error("is browser me video recording nahi hoti")); return; }
+      var rec = new MediaRecorder(stream, { mimeType:mime, videoBitsPerSecond:6000000 });
+      var chunks = [];
+      rec.ondataavailable = function(e){ if (e.data.size) chunks.push(e.data); };
+      var lead = 0.7, tail = 0.55, t = 0.15, starts = [];
+      var audioT0 = actx.currentTime + 0.1;
+      buffers.forEach(function(b, i){
+        starts[i] = t + lead;
+        var src = actx.createBufferSource(); src.buffer = b;
+        src.connect(dest); src.connect(actx.destination);
+        src.start(audioT0 + starts[i]);
+        t = starts[i] + b.duration + tail;
+      });
+      var endAt = t, wall0 = performance.now();
+      rec.onstop = function(){ resolve(new Blob(chunks, { type:mime.split(";")[0] })); };
+      rec.start(250);
+      (function frame(){
+        var now = (performance.now() - wall0) / 1000;
+        var idx = 0;
+        for (var i=0;i<cards.length;i++) if (now >= starts[i] - lead) idx = i;
+        var words = String(cards[idx].urdu||"").split(/\s+/).filter(Boolean);
+        var dur = buffers[idx].duration;
+        var p = Math.min(1, Math.max(0, (now - starts[idx]) / dur));
+        var wi = now < starts[idx] ? -1 : Math.min(words.length - 1, Math.floor(p * words.length));
+        vmDrawFrame(cv, opt, cards[idx], idx, cards.length, wi);
+        if (now < endAt) requestAnimationFrame(frame);
+        else setTimeout(function(){ try { rec.stop(); } catch(e){} }, 200);
+      })();
+    });
+  }
+
   function renderPoster(){
     try { navTrack(); } catch(e){}
     state.tiles = []; state.current = -1;
