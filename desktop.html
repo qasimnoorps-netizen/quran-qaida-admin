@@ -10,7 +10,6 @@
 <meta name="theme-color" content="#f6f8f6" />
 <title>ParhaDo — Desktop</title>
 <style>
-@font-face{font-family:"Alvi Nastaliq";src:url("desktop-fonts/AlviNastaleeq.woff2") format("woff2");font-weight:400 900;font-display:swap}
 @font-face{font-family:"Noto Nastaliq Urdu";src:url("desktop-fonts/NotoNastaliqUrdu.ttf") format("truetype");font-weight:400 900;font-display:swap}
 @font-face{font-family:"Scheherazade New";src:url("desktop-fonts/ScheherazadeNew-Regular.ttf") format("truetype");font-weight:400;font-display:swap}
 @font-face{font-family:"Scheherazade New";src:url("desktop-fonts/ScheherazadeNew-Bold.ttf") format("truetype");font-weight:700;font-display:swap}
@@ -34,6 +33,7 @@
 @font-face{font-family:"Raleway";src:url("desktop-fonts/Raleway.woff2") format("woff2");font-weight:400 900;font-display:swap}
 @font-face{font-family:"Dancing Script";src:url("desktop-fonts/DancingScript.woff2") format("woff2");font-weight:400 900;font-display:swap}
 @font-face{font-family:"Great Vibes";src:url("desktop-fonts/GreatVibes.woff2") format("woff2");font-weight:400 900;font-display:swap}
+@font-face{font-family:"Alvi Nastaliq";src:url("desktop-fonts/AlviNastaleeq.woff2") format("woff2");font-weight:400 900;font-display:swap}
 </style>
 <style>
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -1698,7 +1698,7 @@ welcome.innerHTML =
  '<div class="qq-ic">📖</div>' +
  '<h1>ParhaDo</h1>' +
  '<div class="qq-urdu">نورانی قاعدہ و قرآن مجید</div>' +
- '<p>Laptop / computer ke liye desktop version <b>v5.34</b>. Ek option chunen.</p>' +
+ '<p>Laptop / computer ke liye desktop version <b>v5.35</b>. Ek option chunen.</p>' +
  '<button type="button" class="qq-free" id="qqFreeBtn">▶ Free Version<small>Noorani Qaida aur pehla poster FREE</small></button>' +
  '<div class="qq-or">ya</div>' +
  '<h2>Gmail se Login Karen</h2>' +
@@ -1746,11 +1746,12 @@ sidebar.id = "qqSidebar";
 sidebar.setAttribute("aria-label","Desktop menu");
 sidebar.innerHTML =
  '<div class="qq-logo">📖</div><h2>ParhaDo</h2>' +
- '<div class="qq-sub">Desktop Version v5.34<br>Highlight karke parhaen</div>' +
+ '<div class="qq-sub">Desktop Version v5.35<br>Highlight karke parhaen</div>' +
  '<button type="button" class="qq-nav" data-nav="start">🏠 Home</button>' +
  '<button type="button" class="qq-nav" data-nav="home">📚 Books</button>' +
  '<button type="button" class="qq-nav" data-nav="dashboard">🎓 Dashboard</button>' +
  '<button type="button" class="qq-nav" data-nav="poster">🎨 Poster</button>' +
+ '<button type="button" class="qq-nav" data-nav="videomaker">🎬 Video Maker</button>' +
  '<button type="button" class="qq-nav" data-nav="author">👤 Author</button>' +
  '<button type="button" class="qq-nav" id="qqSideShare">⛶ Share / Fullscreen<span class="qq-k">F</span></button>' +
  '<div class="qq-spacer"></div>' +
@@ -3247,7 +3248,7 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
     else if (state.view==="dashboard") renderDashboard();
     else if (state.view==="admin") renderAdmin();
     else if (state.view==="poster") renderPoster();
-    else if (state.view==="videomaker") renderVideoMaker();
+    else if (state.view==="videomaker" && typeof renderVideoMaker==="function") renderVideoMaker();
     else if (state.view==="pages") renderPages();
     else if (isBookView()) renderBook(state.view);
     else renderLesson();
