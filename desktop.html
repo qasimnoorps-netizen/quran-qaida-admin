@@ -1697,7 +1697,7 @@ welcome.innerHTML =
  '<div class="qq-ic">📖</div>' +
  '<h1>ParhaDo</h1>' +
  '<div class="qq-urdu">نورانی قاعدہ و قرآن مجید</div>' +
- '<p>Laptop / computer ke liye desktop version <b>v5.31</b>. Ek option chunen.</p>' +
+ '<p>Laptop / computer ke liye desktop version <b>v5.32</b>. Ek option chunen.</p>' +
  '<button type="button" class="qq-free" id="qqFreeBtn">▶ Free Version<small>Noorani Qaida aur pehla poster FREE</small></button>' +
  '<div class="qq-or">ya</div>' +
  '<h2>Gmail se Login Karen</h2>' +
@@ -1745,7 +1745,7 @@ sidebar.id = "qqSidebar";
 sidebar.setAttribute("aria-label","Desktop menu");
 sidebar.innerHTML =
  '<div class="qq-logo">📖</div><h2>ParhaDo</h2>' +
- '<div class="qq-sub">Desktop Version v5.31<br>Highlight karke parhaen</div>' +
+ '<div class="qq-sub">Desktop Version v5.32<br>Highlight karke parhaen</div>' +
  '<button type="button" class="qq-nav" data-nav="start">🏠 Home</button>' +
  '<button type="button" class="qq-nav" data-nav="home">📚 Books</button>' +
  '<button type="button" class="qq-nav" data-nav="dashboard">🎓 Dashboard</button>' +
@@ -5008,7 +5008,7 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
     var m = $("posterMsg"); if (m) m.textContent = "Tasveer nahi lag saki, dobara koshish karen.";
   };
   function posterPng(){ var cv = $("posterCanvas"); return cv ? cv.toDataURL("image/png") : ""; }
-  /* ---------------- v5.31 Video Maker ----------------
+  /* ---------------- v5.32 Video Maker ----------------
      User apna toota phoota text likhta hai, app Day 21 style ki
      video banati hai. Awaaz user ki APNI AI Studio key se banti hai:
      key sirf isi device ke localStorage me rehti hai, kahin bheji
@@ -5049,9 +5049,13 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
       "Noon sakin/tanween/izhar/idgham/iqlab/ikhfa jaisay qawaid par tajweed chuno, taleem sirf school/class/kitab parhane par chuno), " +
       "items (2-4 chhote boxes jo user ke text/card ke ASAL alfaaz ya haroof hon, har ek zyada se zyada 12 harf. " +
       "Tajweed me wahi haroof/qawaid jo text me hain, jese izhar par ء ہ ع ح غ خ. Text se bahir ki cheez box me na dalo), " +
-      "misal (text se li hui ek chhoti si misal Urdu me, ya khaali). " +
+      "misal (text se li hui ek chhoti si misal Urdu me, ya khaali), " +
+      "label (card ke topic ka English chhota title, 1-3 alfaaz, jese TAJWEED RULES ya HEALTH TIPS), " +
+      "icons (2-3 icons jo IS card ke jumlay se seedha relevant hon, pehla main icon. In me se chuno: " +
+      "book, mosque, moon, heart, coin, chart, phone, mic, speaker, star, sun, tree, house, car, plane, food, cap, trophy, bulb, shield, key, target, people, child, hand, eye, ear, check, cross, arrow-up, clock, calendar, letter, number, drop, fire. " +
+      "Har card ke icons dusray card se mukhtalif rakho jab jumla mukhtalif ho). " +
       "Pehla card hook ho, aakhri card me share/comment ki dawat ho. " +
-      "Sirf JSON array wapas karo, koi aur text nahi: [{\"headline\":\"...\",\"urdu\":\"...\",\"graphic\":\"...\",\"items\":[\"...\"],\"misal\":\"...\"}]\n\nText:\n" + text;
+      "Sirf JSON array wapas karo, koi aur text nahi: [{\"headline\":\"...\",\"urdu\":\"...\",\"graphic\":\"...\",\"items\":[\"...\"],\"misal\":\"...\",\"label\":\"...\",\"icons\":[\"...\",\"...\"]}]\n\nText:\n" + text;
     return fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent", {
       method:"POST",
       headers:{ "Content-Type":"application/json", "x-goog-api-key":key },
@@ -5068,7 +5072,11 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
                  graphic:String(c.graphic||"").toLowerCase().trim(),
                  items:vmItemsFor({ headline:String(c.headline||""), urdu:String(c.urdu||""),
                    items:Array.isArray(c.items) ? c.items.slice(0,4).map(function(x){ return String(x).slice(0,16); }).filter(Boolean) : [] }),
-                 misal:String(c.misal||"").slice(0,60) };
+                 misal:String(c.misal||"").slice(0,60),
+                 label:String(c.label||"").toUpperCase().replace(/[^A-Z0-9 /-]/g,"").slice(0,26),
+                 icons:(Array.isArray(c.icons)?c.icons:[]).map(function(x){
+                   return String(x).toLowerCase().trim(); })
+                   .filter(function(x){ return VM_ICONS.indexOf(x) > -1; }).slice(0,3) };
       }).filter(function(c){ return c.urdu; });
     });
   }
@@ -5108,7 +5116,7 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
       var buf = actx.createBuffer(1, n, rate), ch = buf.getChannelData(0);
       var dv = new DataView(bytes.buffer);
       for (var k=0;k<n;k++) ch[k] = dv.getInt16(k*2, true) / 32768;
-      return buf;
+      return { buf:buf, pcm:bytes.buffer.slice(0, n*2), rate:rate };
     });
   }
 
@@ -5118,6 +5126,7 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
   function vmSplitBuffer(buf, cards, actx){
     if (cards.length === 1) return [buf];
     var ch = buf.getChannelData(0), rate = buf.sampleRate, n = ch.length;
+    /* khamoshi wali jagahen (jahan jumla khatam hota hai) */
     var win = Math.floor(rate * 0.02), gaps = [], runStart = -1;
     for (var i = 0; i + win <= n; i += win){
       var sum = 0;
@@ -5125,34 +5134,65 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
       var quiet = Math.sqrt(sum / (win / 8)) < 0.012;
       if (quiet && runStart < 0) runStart = i;
       if (!quiet && runStart >= 0){
-        if (i - runStart >= rate * 0.28 && runStart > rate * 0.3 && i < n - rate * 0.3)
-          gaps.push((runStart + i) / 2);
+        if (i - runStart >= rate * 0.16 && runStart > rate * 0.4 && i < n - rate * 0.4)
+          gaps.push({ at:(runStart + i) / 2, dur:(i - runStart) / rate });
         runStart = -1;
       }
     }
-    var totalChars = cards.reduce(function(a,c){ return a + c.spoken.length; }, 0) || 1;
-    var cuts = [], acc = 0, used = {};
+    /* har card ka mutawaqqa hissa alfaaz ke wazan se */
+    var weights = cards.map(function(c){
+      return Math.max(4, String(c.spoken || "").replace(/[\s۔،.!?؟]/g, "").length);
+    });
+    var totalW = weights.reduce(function(a,b){ return a + b; }, 0);
+    var expect = [], acc = 0;
     for (var k = 0; k < cards.length - 1; k++){
-      acc += cards[k].spoken.length;
-      var expect = n * acc / totalChars, best = -1, bestD = 1e18;
-      gaps.forEach(function(g, gi){
-        if (used[gi]) return;
-        var d = Math.abs(g - expect);
-        if (d < bestD){ bestD = d; best = gi; }
-      });
-      if (best >= 0 && bestD < rate * 2.5){ used[best] = 1; cuts.push(gaps[best]); }
-      else cuts.push(expect);
+      acc += weights[k]; expect.push(n * acc / totalW);
     }
-    cuts.sort(function(a,b){ return a - b; });
+    /* DP: cuts hamesha tartib me, har cut apni mutawaqqa jagah ke
+       sab se qareeb khamoshi par. Purana greedy+sort tareeqa card ki
+       awaaz ko agay peeche kar deta tha (text aage, voice peeche). */
+    var cand = gaps.map(function(g){ return g.at; }).concat(expect.slice());
+    cand = cand.filter(function(x, ix){ return cand.indexOf(x) === ix; })
+               .sort(function(a,b){ return a - b; });
+    var gapDur = {};
+    gaps.forEach(function(g){ gapDur[g.at] = g.dur; });
+    var K = cards.length - 1, INF = 1e18;
+    var dp = [], par = [];
+    for (var a = 0; a < K; a++){ dp.push([]); par.push([]); }
+    cand.forEach(function(x, xi){
+      var cost = Math.pow((x - expect[0]) / rate, 2) - Math.min(1.2, (gapDur[x] || 0)) * 0.8;
+      dp[0][xi] = (x > rate * 0.5 && x < n - rate * 0.5) ? cost : INF;
+      par[0][xi] = -1;
+    });
+    for (var a2 = 1; a2 < K; a2++){
+      cand.forEach(function(x, xi){
+        var best = INF, bp = -1;
+        cand.forEach(function(y, yi){
+          if (y >= x - rate * 0.6 || dp[a2-1][yi] >= INF) return;
+          var cst = dp[a2-1][yi] + Math.pow((x - expect[a2]) / rate, 2)
+                    - Math.min(1.2, (gapDur[x] || 0)) * 0.8;
+          if (cst < best){ best = cst; bp = yi; }
+        });
+        dp[a2][xi] = best; par[a2][xi] = bp;
+      });
+    }
+    var cuts = [], lastXi = -1, lastBest = INF;
+    cand.forEach(function(x, xi){
+      if (dp[K-1][xi] < lastBest){ lastBest = dp[K-1][xi]; lastXi = xi; }
+    });
+    if (lastXi < 0 || lastBest >= INF) cuts = expect.slice();
+    else {
+      var xi2 = lastXi;
+      for (var a3 = K - 1; a3 >= 0; a3--){ cuts[a3] = cand[xi2]; xi2 = par[a3][xi2]; }
+    }
     var bounds = [0].concat(cuts, [n]), out = [];
     for (var m = 0; m < cards.length; m++){
-      var s = Math.floor(bounds[m]), e = Math.floor(bounds[m+1]);
-      /* kinaron ki khamoshi halki si kaat do */
-      while (s < e - rate * 0.2 && Math.abs(ch[s]) < 0.012) s += Math.floor(rate * 0.02);
-      while (e > s + rate * 0.2 && Math.abs(ch[e-1]) < 0.012) e -= Math.floor(rate * 0.02);
-      var len = Math.max(Math.floor(rate * 0.2), e - s);
+      var st = Math.floor(bounds[m]), en = Math.floor(bounds[m+1]);
+      while (st < en - rate * 0.2 && Math.abs(ch[st]) < 0.012) st += Math.floor(rate * 0.02);
+      while (en > st + rate * 0.2 && Math.abs(ch[en-1]) < 0.012) en -= Math.floor(rate * 0.02);
+      var len = Math.max(Math.floor(rate * 0.2), en - st);
       var b = actx.createBuffer(1, len, rate);
-      b.getChannelData(0).set(ch.subarray(s, s + len));
+      b.getChannelData(0).set(ch.subarray(st, st + len));
       out.push(b);
     }
     return out;
@@ -5173,7 +5213,7 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
   }
 
 
-  /* ---------------- v5.31 AI touch: relevant graphics + animation ----------------
+  /* ---------------- v5.32 AI touch: relevant graphics + animation ----------------
      Har card ke topic se milti julti flat 2D illustration app ke andar
      canvas par draw hoti hai (AI image nahi, free quota 0 hai).
      Topic pehchan: AI script har card ke liye graphic bhi chunti hai,
@@ -5295,6 +5335,267 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
     cand.sort(function(a, b){ return (b.k - a.k) || (a.i - b.i); });
     cand.forEach(function(o){ if (out.length < 4) out.push(o.w); });
     return out;
+  }
+  var VM_ICONS = ["book","mosque","moon","heart","coin","chart","phone","mic",
+    "speaker","star","sun","tree","house","car","plane","food","cap","trophy",
+    "bulb","shield","key","target","people","child","hand","eye","ear","check",
+    "cross","arrow-up","clock","calendar","letter","number","drop","fire"];
+  /* chhota saaf icon (0,0 centre, takreeban 150 box) — AI jo icon
+     chune wahi banta hai, is liye koi bhi topic relevant rehta hai */
+  function vmDrawIcon(c, name, t){
+    var gold="#f5c542", teal="#2dd4bf", green="#22c55e", ink="#07303a",
+        red="#e11d48", cream="#fff7e0", brown="#926e40";
+    c.lineJoin="round"; c.lineCap="round";
+    if (name==="heart") vmHeart(c,0,6,150,red);
+    else if (name==="star") vmStar(c,0,0,72,t*0.6,gold);
+    else if (name==="moon"){ vmCrescent(c,-8,0,64,gold,"#f3e9cf"); vmStar(c,52,-48,26,t,gold); }
+    else if (name==="sun"){
+      c.fillStyle=gold; c.beginPath(); c.arc(0,0,46,0,Math.PI*2); c.fill();
+      c.strokeStyle=gold; c.lineWidth=11;
+      for(var i=0;i<8;i++){ var a=i*Math.PI/4+t*0.15;
+        c.beginPath(); c.moveTo(Math.cos(a)*60,Math.sin(a)*60);
+        c.lineTo(Math.cos(a)*80,Math.sin(a)*80); c.stroke(); }
+    }
+    else if (name==="check"||name==="cross"){
+      c.fillStyle=name==="check"?green:red;
+      c.beginPath(); c.arc(0,0,68,0,Math.PI*2); c.fill();
+      c.strokeStyle="#fff"; c.lineWidth=17;
+      c.beginPath();
+      if(name==="check"){ c.moveTo(-36,2); c.lineTo(-10,30); c.lineTo(40,-32); }
+      else { c.moveTo(-28,-28); c.lineTo(28,28); c.moveTo(28,-28); c.lineTo(-28,28); }
+      c.stroke();
+    }
+    else if (name==="arrow-up"){
+      c.fillStyle=green; c.beginPath();
+      c.moveTo(0,-78); c.lineTo(52,-18); c.lineTo(20,-18); c.lineTo(20,72);
+      c.lineTo(-20,72); c.lineTo(-20,-18); c.lineTo(-52,-18); c.closePath(); c.fill();
+    }
+    else if (name==="clock"){
+      c.fillStyle="#fff"; c.beginPath(); c.arc(0,0,68,0,Math.PI*2); c.fill();
+      c.strokeStyle=gold; c.lineWidth=12; c.stroke();
+      c.strokeStyle=ink; c.lineWidth=11;
+      c.beginPath(); c.moveTo(0,0); c.lineTo(0,-42); c.stroke();
+      c.strokeStyle=red; c.beginPath(); c.moveTo(0,0);
+      c.lineTo(Math.sin(t)*46,-Math.cos(t)*46); c.stroke();
+    }
+    else if (name==="calendar"){
+      c.fillStyle="#fff"; vmRoundRect(c,-66,-58,132,124,16); c.fill();
+      c.fillStyle=red; vmRoundRect(c,-66,-58,132,38,16); c.fill();
+      c.fillStyle=ink;
+      [-38,0,38].forEach(function(x){ [-2,34].forEach(function(y){
+        c.beginPath(); c.arc(x,y,9,0,Math.PI*2); c.fill(); }); });
+    }
+    else if (name==="coin"){
+      c.fillStyle=gold; c.beginPath(); c.arc(0,0,66,0,Math.PI*2); c.fill();
+      c.strokeStyle="#b45309"; c.lineWidth=7; c.stroke();
+      c.fillStyle="#92400e"; c.font="900 46px Poppins, sans-serif";
+      c.textAlign="center"; c.textBaseline="middle"; c.fillText("Rs",0,3);
+    }
+    else if (name==="chart"){
+      [52,86,124].forEach(function(h,i){
+        c.fillStyle=["#0e7490","#0d9488",green][i];
+        vmRoundRect(c,-72+i*52,72-h,40,h,9); c.fill(); });
+      c.strokeStyle=gold; c.lineWidth=10;
+      c.beginPath(); c.moveTo(-66,6); c.lineTo(-8,-26); c.lineTo(58,-66); c.stroke();
+    }
+    else if (name==="phone"){
+      c.fillStyle=ink; vmRoundRect(c,-40,-76,80,152,18); c.fill();
+      c.fillStyle=teal; vmRoundRect(c,-30,-62,60,112,10); c.fill();
+      c.fillStyle="#fff"; c.beginPath(); c.arc(0,63,7,0,Math.PI*2); c.fill();
+    }
+    else if (name==="mic"||name==="speaker"){
+      if(name==="mic"){
+        c.fillStyle=ink; vmRoundRect(c,-26,-78,52,96,26); c.fill();
+        c.strokeStyle=brown; c.lineWidth=11;
+        c.beginPath(); c.arc(0,-8,48,0.15*Math.PI,0.85*Math.PI); c.stroke();
+        c.beginPath(); c.moveTo(0,42); c.lineTo(0,74); c.stroke();
+      } else {
+        c.fillStyle=ink; c.beginPath();
+        c.moveTo(-62,-24); c.lineTo(-28,-24); c.lineTo(22,-66); c.lineTo(22,66);
+        c.lineTo(-28,24); c.lineTo(-62,24); c.closePath(); c.fill();
+        c.strokeStyle=brown; c.lineWidth=11;
+        for(var r=0;r<3;r++){ c.globalAlpha=0.35+0.65*Math.abs(Math.sin(t*2.6-r*0.7));
+          c.beginPath(); c.arc(30,0,30+r*26,-0.8,0.8); c.stroke(); }
+        c.globalAlpha=1;
+      }
+    }
+    else if (name==="book"){
+      c.fillStyle="#0b6b4f"; c.beginPath();
+      c.moveTo(0,-52); c.quadraticCurveTo(-52,-72,-86,-52); c.lineTo(-86,52);
+      c.quadraticCurveTo(-50,34,0,54); c.quadraticCurveTo(50,34,86,52);
+      c.lineTo(86,-52); c.quadraticCurveTo(52,-72,0,-52); c.closePath(); c.fill();
+      c.fillStyle=cream; c.beginPath();
+      c.moveTo(0,-40); c.quadraticCurveTo(-46,-58,-74,-40); c.lineTo(-74,40);
+      c.quadraticCurveTo(-44,24,0,42); c.closePath(); c.fill();
+      c.beginPath(); c.moveTo(0,-40); c.quadraticCurveTo(46,-58,74,-40);
+      c.lineTo(74,40); c.quadraticCurveTo(44,24,0,42); c.closePath(); c.fill();
+    }
+    else if (name==="mosque"){
+      vmCrescent(c,0,-66,24,gold,"#f3e9cf");
+      c.fillStyle="#0b6b4f"; c.beginPath();
+      c.moveTo(-56,8); c.quadraticCurveTo(-56,-48,0,-58);
+      c.quadraticCurveTo(56,-48,56,8); c.closePath(); c.fill();
+      c.fillStyle=cream; c.fillRect(-78,8,156,62);
+      c.fillStyle=ink; c.beginPath(); c.moveTo(-20,70); c.lineTo(-20,28);
+      c.quadraticCurveTo(0,8,20,28); c.lineTo(20,70); c.closePath(); c.fill();
+    }
+    else if (name==="tree"){
+      c.fillStyle="#92400e"; c.fillRect(-11,18,22,56);
+      c.fillStyle="#15803d";
+      [[0,-42,52],[-42,-6,40],[42,-6,40]].forEach(function(p){
+        c.beginPath(); c.arc(p[0],p[1],p[2],0,Math.PI*2); c.fill(); });
+    }
+    else if (name==="house"){
+      c.fillStyle=cream; c.fillRect(-58,-6,116,78);
+      c.fillStyle="#b45309"; c.beginPath();
+      c.moveTo(-76,-4); c.lineTo(0,-72); c.lineTo(76,-4); c.closePath(); c.fill();
+      c.fillStyle=ink; vmRoundRect(c,-18,18,36,54,7); c.fill();
+      vmHeart(c,0,-34,44,"#f43f5e");
+    }
+    else if (name==="car"){
+      c.fillStyle="#0284c7"; vmRoundRect(c,-80,2,160,44,16); c.fill();
+      c.beginPath(); c.moveTo(-52,4); c.quadraticCurveTo(-34,-44,8,-44);
+      c.quadraticCurveTo(48,-44,62,4); c.closePath(); c.fill();
+      c.fillStyle="#bae6fd"; vmRoundRect(c,-36,-36,66,32,9); c.fill();
+      c.fillStyle=ink;
+      [-46,46].forEach(function(x){ c.beginPath(); c.arc(x,48,20,0,Math.PI*2); c.fill();
+        c.fillStyle="#e2e8f0"; c.beginPath(); c.arc(x,48,9,0,Math.PI*2); c.fill();
+        c.fillStyle=ink; });
+    }
+    else if (name==="plane"){
+      c.save(); c.rotate(0.5); c.fillStyle="#0284c7"; c.beginPath();
+      c.moveTo(0,-82); c.quadraticCurveTo(16,-30,14,26); c.lineTo(74,58);
+      c.lineTo(74,80); c.lineTo(12,60); c.lineTo(10,82); c.lineTo(-10,82);
+      c.lineTo(-12,60); c.lineTo(-74,80); c.lineTo(-74,58); c.lineTo(-14,26);
+      c.quadraticCurveTo(-16,-30,0,-82); c.closePath(); c.fill(); c.restore();
+    }
+    else if (name==="food"){
+      c.fillStyle="#94a3b8"; c.beginPath(); c.arc(0,34,72,Math.PI,0); c.closePath(); c.fill();
+      c.fillStyle=gold; c.beginPath(); c.arc(0,-44,13,0,Math.PI*2); c.fill();
+      c.fillStyle="#fff"; c.beginPath(); c.ellipse(0,42,92,20,0,0,Math.PI*2); c.fill();
+      c.strokeStyle="rgba(146,110,64,0.8)"; c.lineWidth=8;
+      [-34,34].forEach(function(x){ c.beginPath(); c.moveTo(x,-58);
+        c.quadraticCurveTo(x-14,-82,x,-104); c.stroke(); });
+    }
+    else if (name==="cap"){
+      c.fillStyle=ink; c.beginPath();
+      c.moveTo(0,-46); c.lineTo(88,0); c.lineTo(0,42); c.lineTo(-88,0); c.closePath(); c.fill();
+      c.beginPath(); c.moveTo(-44,20); c.quadraticCurveTo(0,58,44,20);
+      c.lineTo(44,52); c.quadraticCurveTo(0,84,-44,52); c.closePath(); c.fill();
+      c.strokeStyle=gold; c.lineWidth=9;
+      c.beginPath(); c.moveTo(88,0); c.lineTo(88,46); c.stroke();
+      c.fillStyle=gold; c.beginPath(); c.arc(88,58,13,0,Math.PI*2); c.fill();
+    }
+    else if (name==="trophy"){
+      c.fillStyle=gold; c.beginPath(); c.moveTo(-46,-62); c.lineTo(46,-62);
+      c.quadraticCurveTo(42,8,0,24); c.quadraticCurveTo(-42,8,-46,-62); c.fill();
+      c.strokeStyle=gold; c.lineWidth=12;
+      c.beginPath(); c.arc(-56,-30,28,Math.PI*0.55,Math.PI*1.55); c.stroke();
+      c.beginPath(); c.arc(56,-30,28,-Math.PI*0.55,Math.PI*0.45); c.stroke();
+      c.fillRect(-11,22,22,30); c.fillRect(-36,50,72,16);
+      vmStar(c,0,-28,24,0,"#b45309");
+    }
+    else if (name==="bulb"){
+      var glow=c.createRadialGradient(0,-16,8,0,-16,92);
+      glow.addColorStop(0,"rgba(245,197,66,0.55)"); glow.addColorStop(1,"rgba(245,197,66,0)");
+      c.fillStyle=glow; c.beginPath(); c.arc(0,-16,92,0,Math.PI*2); c.fill();
+      c.fillStyle="#fde68a"; c.beginPath(); c.arc(0,-20,52,0,Math.PI*2); c.fill();
+      c.strokeStyle="#f59e0b"; c.lineWidth=7; c.stroke();
+      c.fillStyle="#64748b"; vmRoundRect(c,-22,28,44,17,6); c.fill();
+      vmRoundRect(c,-22,49,44,17,6); c.fill();
+    }
+    else if (name==="shield"){
+      c.fillStyle="#0b6b4f"; c.beginPath(); c.moveTo(0,-76);
+      c.quadraticCurveTo(58,-58,66,-52); c.quadraticCurveTo(66,34,0,80);
+      c.quadraticCurveTo(-66,34,-66,-52); c.quadraticCurveTo(-58,-58,0,-76);
+      c.closePath(); c.fill();
+      c.strokeStyle="#fff"; c.lineWidth=14;
+      c.beginPath(); c.moveTo(-30,0); c.lineTo(-8,24); c.lineTo(36,-30); c.stroke();
+    }
+    else if (name==="key"){
+      c.strokeStyle=gold; c.lineWidth=17;
+      c.beginPath(); c.arc(-34,-30,36,0,Math.PI*2); c.stroke();
+      c.beginPath(); c.moveTo(-8,-6); c.lineTo(58,60); c.stroke();
+      c.beginPath(); c.moveTo(34,36); c.lineTo(58,14); c.stroke();
+      c.beginPath(); c.moveTo(54,56); c.lineTo(76,34); c.stroke();
+    }
+    else if (name==="target"){
+      [[70,red],[50,"#fff"],[32,red],[15,"#fff"]].forEach(function(p){
+        c.fillStyle=p[1]; c.beginPath(); c.arc(0,0,p[0],0,Math.PI*2); c.fill(); });
+      c.strokeStyle=ink; c.lineWidth=9;
+      c.beginPath(); c.moveTo(66,-66); c.lineTo(8,-8); c.stroke();
+      c.fillStyle=teal; c.beginPath(); c.moveTo(66,-66); c.lineTo(34,-62);
+      c.lineTo(62,-34); c.closePath(); c.fill();
+    }
+    else if (name==="people"||name==="child"){
+      var n=name==="child"?1:2;
+      for(var pi=0;pi<n;pi++){
+        var px=n===1?0:(pi===0?-40:42), sc2=name==="child"?0.8:1;
+        c.save(); c.translate(px,10); c.scale(sc2,sc2);
+        c.fillStyle=pi===0?"#f2c49b":"#e0a878";
+        c.beginPath(); c.arc(0,-42,30,0,Math.PI*2); c.fill();
+        c.fillStyle=pi===0?"#0e7490":"#b45309";
+        c.beginPath(); c.arc(0,58,46,Math.PI,0); c.closePath(); c.fill();
+        c.restore();
+      }
+      if(name==="child") vmStar(c,56,-58,26,t,gold);
+    }
+    else if (name==="hand"){
+      c.fillStyle="#f2c49b";
+      vmRoundRect(c,-40,-6,80,84,26); c.fill();
+      [-34,-12,10,32].forEach(function(x,i){
+        vmRoundRect(c,x-9,-66-(i===1||i===2?14:0),19,68,9); c.fill(); });
+      c.save(); c.translate(46,26); c.rotate(-0.7);
+      vmRoundRect(c,-10,-34,20,58,10); c.fill(); c.restore();
+    }
+    else if (name==="eye"){
+      c.fillStyle="#fff"; c.beginPath();
+      c.moveTo(-82,0); c.quadraticCurveTo(0,-66,82,0);
+      c.quadraticCurveTo(0,66,-82,0); c.closePath(); c.fill();
+      c.fillStyle="#0284c7"; c.beginPath(); c.arc(0,0,32,0,Math.PI*2); c.fill();
+      c.fillStyle=ink; c.beginPath(); c.arc(0,0,16,0,Math.PI*2); c.fill();
+      c.fillStyle="#fff"; c.beginPath(); c.arc(9,-10,6,0,Math.PI*2); c.fill();
+    }
+    else if (name==="ear"){
+      c.strokeStyle="#e0a878"; c.lineWidth=24;
+      c.beginPath(); c.arc(0,-8,52,Math.PI*0.75,Math.PI*2.05); c.stroke();
+      c.lineWidth=16; c.beginPath(); c.arc(2,-6,26,Math.PI*0.8,Math.PI*1.9); c.stroke();
+      c.strokeStyle=teal; c.lineWidth=10;
+      for(var r2=0;r2<2;r2++){ c.globalAlpha=0.4+0.6*Math.abs(Math.sin(t*2.6-r2*0.7));
+        c.beginPath(); c.arc(52,0,26+r2*24,-0.8,0.8); c.stroke(); }
+      c.globalAlpha=1;
+    }
+    else if (name==="letter"||name==="number"){
+      c.fillStyle="#6d1f1f"; vmRoundRect(c,-62,-62,124,124,26); c.fill();
+      c.strokeStyle=gold; c.lineWidth=5; vmRoundRect(c,-62,-62,124,124,26); c.stroke();
+      c.fillStyle="#fff8ea"; c.textAlign="center"; c.textBaseline="middle";
+      if(name==="letter"){ c.font="700 76px 'Noto Nastaliq Urdu', serif"; c.fillText("ن",0,6); }
+      else { c.font="900 72px Poppins, sans-serif"; c.fillText("1",0,4); }
+    }
+    else if (name==="drop"){
+      c.fillStyle="#0284c7"; c.beginPath(); c.moveTo(0,-80);
+      c.bezierCurveTo(52,-18,64,14,64,38);
+      c.bezierCurveTo(64,74,36,92,0,92);
+      c.bezierCurveTo(-36,92,-64,74,-64,38);
+      c.bezierCurveTo(-64,14,-52,-18,0,-80); c.closePath(); c.fill();
+      c.fillStyle="rgba(255,255,255,0.55)";
+      c.beginPath(); c.ellipse(-24,34,13,24,0.4,0,Math.PI*2); c.fill();
+    }
+    else if (name==="fire"){
+      c.fillStyle="#ea580c"; c.beginPath(); c.moveTo(0,-84);
+      c.bezierCurveTo(44,-30,66,2,66,38);
+      c.bezierCurveTo(66,76,38,94,0,94);
+      c.bezierCurveTo(-38,94,-66,76,-66,38);
+      c.bezierCurveTo(-66,4,-40,-24,-26,-58);
+      c.bezierCurveTo(-14,-34,-4,-28,2,-44);
+      c.bezierCurveTo(6,-58,0,-70,0,-84); c.closePath(); c.fill();
+      c.fillStyle=gold; c.beginPath(); c.moveTo(0,-6);
+      c.bezierCurveTo(28,26,34,44,34,60);
+      c.bezierCurveTo(34,84,18,94,0,94);
+      c.bezierCurveTo(-18,94,-34,84,-34,60);
+      c.bezierCurveTo(-34,40,-16,20,0,-6); c.closePath(); c.fill();
+    }
+    else vmStar(c,0,0,70,t*0.6,gold);
   }
   var VM_LABELS = { tajweed:"TAJWEED", words:"KHAS ALFAAZ", quran:"QURAN", masjid:"MASJID", dua:"DUA", taleem:"TALEEM",
     bache:"BACHE", mobile:"MOBILE", computer:"AI / COMPUTER", paisa:"PAISA",
@@ -5758,7 +6059,7 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
   /* graphic panel: sample (Tajweed) style — halka cream, patli frame,
      upar chhota English label, relevant illustration, aur topic ke
      boxes/misal ek ek karke pop-in animation se atay hain */
-  function vmDrawGraphicPanel(c, card, idx, t, top, bottom){
+  function vmDrawGraphicPanel(c, card, idx, t, top, bottom, prog){
     var kind = vmGraphicFor(card, idx);
     var cx = 540, pw = 920, ph = bottom - top;
     var pop = vmEaseOutBack(t / 0.65);
@@ -5780,33 +6081,56 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
     /* chhota English label */
     c.fillStyle = "#926e40"; c.textAlign = "center"; c.textBaseline = "alphabetic";
     c.font = "600 34px Poppins, sans-serif";
-    var label = (VM_LABELS[kind] || "KHAS BAAT").split("").join("\u2009");
+    var label = ((card && card.label) || VM_LABELS[kind] || "KHAS BAAT").split("").join("\u2009");
     c.globalAlpha = Math.max(0, Math.min(1, t / 0.3)) * vmEaseOut(t / 0.5);
     c.fillText(label, cx, top + 64);
     c.globalAlpha = Math.max(0, Math.min(1, t / 0.3));
     /* illustration (pop-in + halka float) */
     var items = vmItemsFor(card || {});
     var misal = (card && card.misal) || "";
-    var illuCy = top + ph * (items.length ? 0.40 : 0.52);
-    var sc = Math.min(pw / 640, ph / 560) * (0.55 + 0.45 * pop);
+    var illuCy = top + ph * (items.length ? 0.45 : 0.52);
+    var sc = Math.min(pw / 680, ph / 640) * (0.55 + 0.45 * pop);
     c.save();
     c.translate(cx, illuCy + Math.sin(t * 1.7) * 8);
     c.scale(sc, sc);
     vmDrawIllustration(c, kind, t, card);
     c.restore();
+    /* AI ke chune support icons: panel ke konon me, ek ek karke pop —
+       har card par usi jumlay se relevant, is liye graphic badalti rehti hai */
+    var supIcons = ((card && card.icons) || []).slice(1, 3);
+    var accentCols = ["#0f5e57", "#6d1f1f", "#7a5a33", "#155e75"];
+    supIcons.forEach(function(ic, ii){
+      var bt2 = vmEaseOutBack((t - 0.5 - ii * 0.45) / 0.45);
+      if (bt2 <= 0) return;
+      var ix = ii === 0 ? cx - pw/2 + 96 : cx + pw/2 - 96;
+      var iy = top + 96;
+      c.save();
+      c.globalAlpha = Math.max(0, Math.min(1, (t - 0.5 - ii * 0.45) / 0.25));
+      c.translate(ix, iy + Math.sin(t * 1.9 + ii * 2) * 6);
+      c.scale(0.6 + 0.4 * bt2, 0.6 + 0.4 * bt2);
+      c.fillStyle = "#fffaf0"; c.beginPath(); c.arc(0, 0, 62, 0, Math.PI * 2); c.fill();
+      c.strokeStyle = accentCols[(idx + ii) % 4]; c.lineWidth = 5; c.stroke();
+      c.scale(0.82, 0.82);
+      vmDrawIcon(c, ic, t);
+      c.restore();
+    });
     /* relevant boxes: ek ek karke pop (tajweed/words me baray tiles hi boxes hain) */
     if (items.length && kind !== "tajweed" && kind !== "words"){
       var tileCols = ["#6d1f1f", "#7a5a33", "#556b4f", "#0f5e57"];
+      tileCols = tileCols.slice(idx % 4).concat(tileCols.slice(0, idx % 4));
       var tw = Math.min(205, (pw - 110 - (items.length - 1) * 22) / items.length);
       var th = 104, totalW = items.length * tw + (items.length - 1) * 22;
       var tx = cx + totalW / 2; /* RTL: pehla box dayen taraf */
       var ty = bottom - (misal ? 196 : 138);
       items.forEach(function(it, i){
-        var bt = vmEaseOutBack((t - 0.55 - i * 0.38) / 0.45);
+        var atP = 0.12 + (i / Math.max(1, items.length)) * 0.62;
+        var bt = (typeof prog === "number" && prog > 0)
+          ? vmEaseOutBack((prog - atP) / 0.10)
+          : vmEaseOutBack((t - 0.55 - i * 0.38) / 0.45);
         if (bt <= 0) { tx -= tw + 22; return; }
         var bx = tx - tw;
         c.save();
-        c.globalAlpha = Math.max(0, Math.min(1, (t - 0.55 - i * 0.38) / 0.25));
+        c.globalAlpha = Math.max(0, Math.min(1, bt));
         c.translate(bx + tw/2, ty + th/2);
         c.scale(0.6 + 0.4 * bt, 0.6 + 0.4 * bt);
         c.translate(-(bx + tw/2), -(ty + th/2));
@@ -5824,7 +6148,9 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
     }
     /* misal wali patti, sab se aakhir me */
     if (misal){
-      var mt = vmEaseOut((t - 0.55 - items.length * 0.38) / 0.45);
+      var mt = (typeof prog === "number" && prog > 0)
+        ? vmEaseOut((prog - 0.78) / 0.12)
+        : vmEaseOut((t - 0.55 - items.length * 0.38) / 0.45);
       if (mt > 0){
         c.save(); c.globalAlpha = mt;
         var mw = Math.min(pw - 130, 760), mh = 74;
@@ -5933,9 +6259,76 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
     c.textBaseline = "alphabetic";
     /* topic se relevant graphic + animation (caption ke neeche) */
     var gTop = Math.max(1205, capY + capH + 38);
-    if (1748 - gTop > 300) vmDrawGraphicPanel(c, card, cardIdx, Math.max(0, at), gTop, 1748);
+    if (1748 - gTop > 300) vmDrawGraphicPanel(c, card, cardIdx, Math.max(0, at), gTop, 1748, ap);
     c.fillStyle = "rgba(154,219,200,0.85)"; c.font = "600 34px Poppins, sans-serif";
     c.fillText("ParhaDo Video Maker", W/2, H - 90);
+  }
+
+  /* ---- voice cache: wahi text dobara ho to purani awaaz, nayi
+     TTS call nahi. Graphics har dafa naye AI plan se badal jate hain. ---- */
+  function vmHash(text){
+    var norm = String(text || "").trim().replace(/\s+/g, " ");
+    if (window.crypto && crypto.subtle && crypto.subtle.digest){
+      return crypto.subtle.digest("SHA-256", new TextEncoder().encode(norm))
+        .then(function(h){
+          return Array.prototype.map.call(new Uint8Array(h), function(b){
+            return ("0" + b.toString(16)).slice(-2); }).join("");
+        }).catch(function(){ return vmHashFallback(norm); });
+    }
+    return Promise.resolve(vmHashFallback(norm));
+  }
+  function vmHashFallback(s){
+    var h1 = 0x811c9dc5, h2 = 0x01000193;
+    for (var i = 0; i < s.length; i++){
+      h1 = Math.imul(h1 ^ s.charCodeAt(i), 0x01000193) >>> 0;
+      h2 = Math.imul(h2 + s.charCodeAt(i), 31) >>> 0;
+    }
+    return "f" + h1.toString(16) + "-" + h2.toString(16) + "-" + s.length;
+  }
+  function vmCacheDb(){
+    return new Promise(function(resolve, reject){
+      if (!window.indexedDB) { reject(new Error("no idb")); return; }
+      var req = indexedDB.open("parhado-vm", 1);
+      req.onupgradeneeded = function(){
+        req.result.createObjectStore("voice", { keyPath:"hash" });
+      };
+      req.onsuccess = function(){ resolve(req.result); };
+      req.onerror = function(){ reject(req.error); };
+    });
+  }
+  function vmCacheGet(hash){
+    return vmCacheDb().then(function(db){
+      return new Promise(function(resolve){
+        var tx = db.transaction("voice", "readonly");
+        var rq = tx.objectStore("voice").get(hash);
+        rq.onsuccess = function(){ resolve(rq.result || null); };
+        rq.onerror = function(){ resolve(null); };
+      });
+    }).catch(function(){ return null; });
+  }
+  function vmCachePut(entry){
+    return vmCacheDb().then(function(db){
+      return new Promise(function(resolve){
+        var tx = db.transaction("voice", "readwrite");
+        var store = tx.objectStore("voice");
+        store.put(entry);
+        /* purani entries saaf: sirf aakhri 12 rakho */
+        var all = store.getAll();
+        all.onsuccess = function(){
+          var rows = (all.result || []).sort(function(a,b){ return b.ts - a.ts; });
+          rows.slice(12).forEach(function(r){ store.delete(r.hash); });
+        };
+        tx.oncomplete = function(){ resolve(true); };
+        tx.onerror = function(){ resolve(false); };
+      });
+    }).catch(function(){ return false; });
+  }
+  function vmPcmToBuffer(pcm, rate, actx){
+    var bytes = new Uint8Array(pcm), n = Math.floor(bytes.length / 2);
+    var buf = actx.createBuffer(1, n, rate), ch = buf.getChannelData(0);
+    var dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    for (var k = 0; k < n; k++) ch[k] = dv.getInt16(k * 2, true) / 32768;
+    return buf;
   }
 
   function renderVideoMaker(){
@@ -6050,17 +6443,37 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
       } catch(e){}
       vmState.busy = true; $("vmOutBtns").style.display = "none";
       msg.textContent = "Script tayyar ho rahi hai…";
-      vmAiCards(k, text).catch(function(){ return vmLocalCards(text); })
-      .then(function(cards){
+      var actx = new (window.AudioContext || window.webkitAudioContext)();
+      if (actx.resume) actx.resume();
+      /* script/graphics ka plan har dafa naya (AI se), taake graphics badlen */
+      Promise.all([
+        vmAiCards(k, text).catch(function(){ return vmLocalCards(text); }),
+        vmHash(text).then(function(h){ return vmCacheGet(h).then(function(c){
+          return { hash:h, cached:c }; }); })
+      ])
+      .then(function(both){
+        var cards = both[0], hash = both[1].hash, cached = both[1].cached;
+        if (cached && cached.pcm && cached.cards && cached.cards.length){
+          /* wahi text: purani awaaz, nayi TTS call nahi.
+             Bolay janay walay jumlay puranay (awaaz se match),
+             graphics/boxes/label naye plan se. */
+          var merged = cached.cards.map(function(old, i){
+            var fresh = cards[i] || cards[cards.length - 1] || {};
+            return { headline:old.headline, urdu:old.urdu, spoken:old.spoken,
+              graphic:fresh.graphic || old.graphic, items:fresh.items || old.items,
+              misal:fresh.misal || old.misal, label:fresh.label || old.label,
+              icons:fresh.icons || old.icons };
+          });
+          vmState.cards = merged;
+          msg.textContent = "♻️ Wahi text hai — purani awaaz istemal ho rahi hai, nayi call nahi lagi. Graphics naye hain.";
+          var buf = vmPcmToBuffer(cached.pcm, cached.rate || 24000, actx);
+          return { cards:merged, buffers:vmSplitBuffer(buf, merged, actx), actx:actx };
+        }
         vmState.cards = cards;
-        msg.textContent = cards.length + " cards ban gaye. Awaaz ban rahi hai…";
-        var actx = new (window.AudioContext || window.webkitAudioContext)();
-        if (actx.resume) actx.resume();
-        msg.textContent = "Awaaz ban rahi hai… (ek hi call me poori video)";
-        var fullText = cards.map(function(c){ return c.spoken; }).join("۔\n");
+        msg.textContent = cards.length + " cards ban gaye. Awaaz ban rahi hai… (ek hi call me poori video)";
+        var fullText = cards.map(function(c){ return c.spoken; }).join("۔\n\n");
         function tryTts(retried){
           return vmTtsOnce(k, fullText, actx).catch(function(err){
-            /* 429 kabhi minute wali had hoti hai: ek dafa ruk kar dobara */
             if (err && err.status === 429 && !retried){
               msg.textContent = "Had aa gayi hai, thodi dair ruk kar dobara koshish ho rahi hai…";
               return new Promise(function(res){ setTimeout(res, 20000); })
@@ -6069,8 +6482,13 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
             throw err;
           });
         }
-        return tryTts(false).then(function(buf){
-          return { cards:cards, buffers:vmSplitBuffer(buf, cards, actx), actx:actx };
+        return tryTts(false).then(function(tts){
+          /* awaaz cache me mehfooz: dobara wahi text ho to call nahi lagegi */
+          vmCachePut({ hash:hash, ts:Date.now(), rate:tts.rate, pcm:tts.pcm,
+            cards:cards.map(function(c){ return { headline:c.headline, urdu:c.urdu,
+              spoken:c.spoken, graphic:c.graphic, items:c.items, misal:c.misal,
+              label:c.label, icons:c.icons }; }) });
+          return { cards:cards, buffers:vmSplitBuffer(tts.buf, cards, actx), actx:actx };
         });
       })
       .then(function(res){
@@ -6106,8 +6524,11 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
       var rec = new MediaRecorder(stream, { mimeType:mime, videoBitsPerSecond:6000000 });
       var chunks = [];
       rec.ondataavailable = function(e){ if (e.data.size) chunks.push(e.data); };
-      var lead = 0.7, tail = 0.55, t = 0.15, starts = [];
-      var audioT0 = actx.currentTime + 0.1;
+      /* SYNC: audio clock hi master hai. Frame ka waqt bhi usi clock se
+         napta hai, is liye text/voice aagay peeche nahi hotay.
+         Card pehle screen par (lead), phir awaaz, phir khamoshi (tail). */
+      var lead = 0.7, tail = 0.55, t = 0.35, starts = [];
+      var audioT0 = actx.currentTime + 0.3;
       buffers.forEach(function(b, i){
         starts[i] = t + lead;
         var src = actx.createBufferSource(); src.buffer = b;
@@ -6115,17 +6536,27 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
         src.start(audioT0 + starts[i]);
         t = starts[i] + b.duration + tail;
       });
-      var endAt = t, wall0 = performance.now();
+      var endAt = t;
       rec.onstop = function(){ resolve(new Blob(chunks, { type:mime.split(";")[0] })); };
       rec.start(250);
       (function frame(){
-        var now = (performance.now() - wall0) / 1000;
+        var now = actx.currentTime - audioT0;
         var idx = 0;
         for (var i=0;i<cards.length;i++) if (now >= starts[i] - lead) idx = i;
         var words = String(cards[idx].urdu||"").split(/\s+/).filter(Boolean);
         var dur = buffers[idx].duration;
         var p = Math.min(1, Math.max(0, (now - starts[idx]) / dur));
-        var wi = now < starts[idx] ? -1 : Math.min(words.length - 1, Math.floor(p * words.length));
+        /* karaoke: har lafz apne wazan (haroof) ke hisab se green */
+        var wi = -1;
+        if (now >= starts[idx] && words.length){
+          var wts = words.map(function(w){ return Math.max(2, w.length); });
+          var tot = wts.reduce(function(a,b){ return a+b; }, 0), acc2 = 0;
+          wi = words.length - 1;
+          for (var wi2 = 0; wi2 < words.length; wi2++){
+            acc2 += wts[wi2] / tot;
+            if (p < acc2){ wi = wi2; break; }
+          }
+        }
         vmDrawFrame(cv, opt, cards[idx], idx, cards.length, wi,
           { t: now - (starts[idx] - lead), p: p });
         if (now < endAt) requestAnimationFrame(frame);
