@@ -1450,6 +1450,33 @@
   body.page-open .page-wrap{width:calc(min(100cqw,(100cqh - 118px)*var(--page-aspect))*var(--zoom))}
 }
 
+/* v5.36 Video Maker desktop enhance: form left, preview right sticky */
+.vm-wrap{max-width:1180px!important}
+.vm-grid{display:grid;grid-template-columns:1fr;gap:22px;align-items:start}
+.vm-form{min-width:0}
+.vm-two{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.vm-themes{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+.vm-theme-btn{padding:14px 10px!important;font-size:15.5px!important;border-radius:14px!important}
+#vmText{width:100%;box-sizing:border-box;font-size:17px;line-height:1.75;padding:16px;border-radius:16px;min-height:230px;resize:vertical}
+.vm-count{color:#5b7267;font-size:13.5px;font-weight:700;margin:6px 2px 12px}
+.vm-make{font-size:19px!important;padding:17px!important;border-radius:16px!important}
+.vm-preview{text-align:center}
+.vm-preview-title{font-weight:900;color:#0b463f;font-size:17px;margin-bottom:10px}
+#vmCanvas{width:100%;max-width:360px;display:block;margin:0 auto;border-radius:22px;box-shadow:0 22px 55px rgba(6,56,42,.30);border:6px solid #10231d;background:#07332e}
+.vm-progress{max-width:400px;margin:16px auto 4px;text-align:left}
+.vm-progress-bar{height:14px;background:#dce9e0;border-radius:99px;overflow:hidden}
+.vm-progress-fill{height:100%;width:0;background:linear-gradient(90deg,#0b6b4f,#c9a227);border-radius:99px;transition:width .35s ease}
+.vm-progress-text{font-size:14.5px;font-weight:800;color:#0b463f;margin-top:7px;text-align:center}
+@media(min-width:1024px){
+  .vm-grid{grid-template-columns:minmax(0,1fr) 430px;gap:30px}
+  .vm-preview{position:sticky;top:18px}
+  #vmCanvas{max-width:400px;max-height:72vh;width:auto}
+  .vm-themes{grid-template-columns:repeat(3,1fr)}
+  .vm-form label{font-size:16px}
+  .vm-form input[type=text],.vm-form input[type=tel],.vm-form input[type=password]{font-size:16.5px;padding:14px 16px}
+}
+.vm-form input[type=text],.vm-form input[type=tel],.vm-form input[type=password]{width:100%;box-sizing:border-box}
+
 </style>
 <style>#qqSidebar .qq-nav[data-nav]:not([data-nav="videomaker"]){display:none!important}</style>
 </head>
@@ -1699,7 +1726,7 @@ welcome.innerHTML =
  '<div class="qq-ic">📖</div>' +
  '<h1>ParhaDo</h1>' +
  '<div class="qq-urdu">نورانی قاعدہ و قرآن مجید</div>' +
- '<p>Laptop / computer ke liye desktop version <b>v5.35</b>. Ek option chunen.</p>' +
+ '<p>Laptop / computer ke liye desktop version <b>v5.36</b>. Ek option chunen.</p>' +
  '<button type="button" class="qq-free" id="qqFreeBtn">▶ Free Version<small>Noorani Qaida aur pehla poster FREE</small></button>' +
  '<div class="qq-or">ya</div>' +
  '<h2>Gmail se Login Karen</h2>' +
@@ -1747,7 +1774,7 @@ sidebar.id = "qqSidebar";
 sidebar.setAttribute("aria-label","Desktop menu");
 sidebar.innerHTML =
  '<div class="qq-logo">📖</div><h2>ParhaDo</h2>' +
- '<div class="qq-sub">Desktop Version v5.35<br>Highlight karke parhaen</div>' +
+ '<div class="qq-sub">Desktop Version v5.36<br>Highlight karke parhaen</div>' +
  '<button type="button" class="qq-nav" data-nav="start">🏠 Home</button>' +
  '<button type="button" class="qq-nav" data-nav="home">📚 Books</button>' +
  '<button type="button" class="qq-nav" data-nav="dashboard">🎓 Dashboard</button>' +
@@ -6676,7 +6703,7 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
     $("lessonUrdu").textContent = "ویڈیو بنائیں";
     $("lessonDesc").textContent = "Apna text likhen, proper video khud ban jayegi.";
     $("lessonTip").style.display = "none";
-    var wrap = document.createElement("div"); wrap.className = "poster-wrap";
+    var wrap = document.createElement("div"); wrap.className = "poster-wrap vm-wrap";
     sectionsEl.appendChild(wrap);
     if (!hasAccess()){
       wrap.innerHTML =
@@ -6701,6 +6728,7 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
         th.label + '</button>';
     }).join("");
     wrap.innerHTML =
+      '<div class="vm-grid"><div class="vm-form">' +
       (key ? "" :
         '<div class="free-note" id="vmKeyBox"><b>🔑 Pehle apni TTS key add karen</b><br>' +
         '1) Browser me <b>aistudio.google.com/apikey</b> kholen, apni Gmail se login karen.<br>' +
@@ -6710,24 +6738,43 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
       '<input type="password" id="vmKeyInput" placeholder="AIza..." autocomplete="off" />' +
       '<div class="poster-btns"><button type="button" class="dash-btn gold" id="vmKeySave">🔑 Key Save Karen</button>' +
       (key ? '<button type="button" class="dash-btn ghost" id="vmKeyRemove">Key Hatayen</button>' : "") + '</div>' +
-      '<label for="vmName">Aap ka naam (video ke upar ayega)</label>' +
-      '<input type="text" id="vmName" placeholder="Misal: Aqib Shahzad" value="' + vmEsc(name) + '" />' +
-      '<label for="vmPhone">Number (video ke upar ayega)</label>' +
-      '<input type="tel" id="vmPhone" placeholder="Misal: 0311 1991882" value="' + vmEsc(phone) + '" />' +
+      '<div class="vm-two"><div><label for="vmName">Aap ka naam (video ke upar ayega)</label>' +
+      '<input type="text" id="vmName" placeholder="Misal: Aqib Shahzad" value="' + vmEsc(name) + '" /></div>' +
+      '<div><label for="vmPhone">Number (video ke upar ayega)</label>' +
+      '<input type="tel" id="vmPhone" placeholder="Misal: 0311 1991882" value="' + vmEsc(phone) + '" /></div></div>' +
       '<label for="vmPhoto">Apni tasveer (chahen to)</label>' +
       '<input type="file" id="vmPhoto" accept="image/*" />' +
       '<label>Video ki theme chunen</label>' +
-      '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px" id="vmThemes">' + themeBtns + '</div>' +
+      '<div class="vm-themes" id="vmThemes">' + themeBtns + '</div>' +
       '<label for="vmText">Apna text likhen (toota phoota bhi chalega)</label>' +
-      '<textarea id="vmText" rows="6" placeholder="Misal: online quran parhana hai bachon ko qaida se shuru karen roz thora parhayen..."></textarea>' +
-      '<div class="poster-btns"><button type="button" class="dash-btn gold wide" id="vmMakeBtn">🎬 Video Banayen</button></div>' +
-      '<canvas id="vmCanvas" width="1080" height="1920" style="width:100%;max-width:360px;display:block;margin:12px auto;border-radius:18px"></canvas>' +
+      '<textarea id="vmText" rows="11" placeholder="Misal: online quran parhana hai bachon ko qaida se shuru karen roz thora parhayen..."></textarea>' +
+      '<div class="vm-count" id="vmCount">0 alfaaz</div>' +
+      '<div class="poster-btns"><button type="button" class="dash-btn gold wide vm-make" id="vmMakeBtn">🎬 Video Banayen</button></div>' +
+      '<button type="button" class="author-back" id="vmBack">← Home Par Wapas Jayen</button>' +
+      '</div><div class="vm-preview">' +
+      '<div class="vm-preview-title">📱 Live Preview</div>' +
+      '<canvas id="vmCanvas" width="1080" height="1920"></canvas>' +
+      '<div class="vm-progress" id="vmProgress" style="display:none">' +
+      '<div class="vm-progress-bar"><div class="vm-progress-fill" id="vmProgressFill"></div></div>' +
+      '<div class="vm-progress-text" id="vmProgressText"></div></div>' +
       '<div class="poster-msg" id="vmMsg" aria-live="polite"></div>' +
       '<div class="poster-btns" id="vmOutBtns" style="display:none">' +
       '<button type="button" class="dash-btn" id="vmSaveBtn">⬇ Video Save Karen</button>' +
       '<button type="button" class="dash-btn wide" id="vmShareBtn">↗ Share Karen (WhatsApp waghera)</button></div>' +
-      '<button type="button" class="author-back" id="vmBack">← Home Par Wapas Jayen</button>';
+      '</div></div>';
     var msg = $("vmMsg"), cv = $("vmCanvas");
+    function vmProgress(pct, text){
+      var box = $("vmProgress"); if (!box) return;
+      box.style.display = "";
+      $("vmProgressFill").style.width = Math.max(0, Math.min(100, pct)) + "%";
+      $("vmProgressText").textContent = text;
+    }
+    vmState.onProgress = vmProgress;
+    $("vmText").addEventListener("input", function(){
+      var w = this.value.trim() ? this.value.trim().split(/\s+/).length : 0;
+      $("vmCount").textContent = w + " alfaaz" +
+        (w ? " · takreeban " + Math.max(5, Math.round(w / 2.2)) + " second ki video" : "");
+    });
     var photoImg = null;
     try {
       var savedPhoto = localStorage.getItem("qq_vm_photo");
@@ -6813,7 +6860,7 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
         localStorage.setItem("qq_vm_theme", vmTheme);
       } catch(e){}
       vmState.busy = true; $("vmOutBtns").style.display = "none";
-      msg.textContent = "Script tayyar ho rahi hai…";
+      msg.textContent = "Script tayyar ho rahi hai…"; vmProgress(8, "Qadam 1/4 · Script aur graphics ka plan ban raha hai…");
       var actx = new (window.AudioContext || window.webkitAudioContext)();
       if (actx.resume) actx.resume();
       /* script/graphics ka plan har dafa naya (AI se), taake graphics badlen */
@@ -6837,13 +6884,13 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
               anim:fresh.anim, points:fresh.points, big:fresh.big };
           }));
           vmState.cards = merged;
-          msg.textContent = "♻️ Wahi text hai — purani awaaz istemal ho rahi hai, nayi call nahi lagi. Graphics naye hain.";
+          msg.textContent = "♻️ Wahi text hai — purani awaaz istemal ho rahi hai, nayi call nahi lagi. Graphics naye hain."; vmProgress(45, "Qadam 2/4 · Purani awaaz mil gayi (cache), nayi call nahi lagi");
           var buf = vmPcmToBuffer(cached.pcm, cached.rate || 24000, actx);
           return { cards:merged, buffers:vmSplitBuffer(buf, merged, actx), actx:actx };
         }
         cards = vmDesignCards(cards);
         vmState.cards = cards;
-        msg.textContent = cards.length + " cards ban gaye. Awaaz ban rahi hai… (ek hi call me poori video)";
+        msg.textContent = cards.length + " cards ban gaye. Awaaz ban rahi hai… (ek hi call me poori video)"; vmProgress(35, "Qadam 2/4 · " + cards.length + " cards ban gaye, awaaz ban rahi hai…");
         var fullText = cards.map(function(c){ return c.spoken; }).join("۔\n\n");
         function tryTts(retried){
           return vmTtsOnce(k, fullText, actx).catch(function(err){
@@ -6866,7 +6913,7 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
         });
       })
       .then(function(res){
-        msg.textContent = "Video record ho rahi hai… page khula rakhen.";
+        msg.textContent = "Video record ho rahi hai… page khula rakhen."; vmProgress(55, "Qadam 3/4 · Video record ho rahi hai, page khula rakhen…");
         return vmRecord(cv, opt(), res.cards, res.buffers, res.actx);
       })
       .then(function(blob){
@@ -6874,7 +6921,7 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
         if (vmState.blobUrl) URL.revokeObjectURL(vmState.blobUrl);
         vmState.blobUrl = URL.createObjectURL(blob);
         $("vmOutBtns").style.display = "";
-        msg.textContent = "✅ Video tayyar hai! Save ya Share karen.";
+        msg.textContent = "✅ Video tayyar hai! Save ya Share karen."; vmProgress(100, "Qadam 4/4 · Video tayyar hai ✅");
       })
       .catch(function(err){
         msg.textContent = "⚠️ " + (err && err.message ? err.message :
@@ -6933,6 +6980,9 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
         }
         vmDrawFrame(cv, opt, cards[idx], idx, cards.length, wi,
           { t: now - (starts[idx] - lead), p: p });
+        if (vmState.onProgress && endAt > 0)
+          vmState.onProgress(55 + Math.round(43 * Math.max(0, Math.min(1, now / endAt))),
+            "Qadam 3/4 · Video record ho rahi hai — card " + (idx + 1) + "/" + cards.length);
         if (now < endAt) requestAnimationFrame(frame);
         else setTimeout(function(){ try { rec.stop(); } catch(e){} }, 200);
       })();
