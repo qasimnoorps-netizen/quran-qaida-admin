@@ -1725,7 +1725,7 @@ welcome.innerHTML =
  '<div class="qq-ic">📖</div>' +
  '<h1>ParhaDo</h1>' +
  '<div class="qq-urdu">نورانی قاعدہ و قرآن مجید</div>' +
- '<p>Laptop / computer ke liye desktop version <b>v5.38</b>. Ek option chunen.</p>' +
+ '<p>Laptop / computer ke liye desktop version <b>v5.39</b>. Ek option chunen.</p>' +
  '<button type="button" class="qq-free" id="qqFreeBtn">▶ Free Version<small>Noorani Qaida aur pehla poster FREE</small></button>' +
  '<div class="qq-or">ya</div>' +
  '<h2>Gmail se Login Karen</h2>' +
@@ -1773,7 +1773,7 @@ sidebar.id = "qqSidebar";
 sidebar.setAttribute("aria-label","Desktop menu");
 sidebar.innerHTML =
  '<div class="qq-logo">📖</div><h2>ParhaDo</h2>' +
- '<div class="qq-sub">Desktop Version v5.38<br>Highlight karke parhaen</div>' +
+ '<div class="qq-sub">Desktop Version v5.39<br>Highlight karke parhaen</div>' +
  '<button type="button" class="qq-nav" data-nav="start">🏠 Home</button>' +
  '<button type="button" class="qq-nav" data-nav="home">📚 Books</button>' +
  '<button type="button" class="qq-nav" data-nav="dashboard">🎓 Dashboard</button>' +
@@ -5088,9 +5088,12 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
       "layout (in me se ek, jumlay ke matlab se chuno: tiles=haroof/alfaaz ke boxes, steps=tartib ya marhalay, list=checklist wali fehrist, compare=do cheezon ka muqabla/farq, question=sawal wala card, hero=ek bara ahem lafz/number, quote=misal ya khaas jumla bara, flow=ek cheez se dusri tak silsila. Lagatar do cards ka layout ek jaisa NA rakho), " +
       "anim (animation ka andaz: pop, slide, rise, zoom, flip, draw — har card ka andaz mukhtalif), " +
       "points (2-4 chhoti Urdu satrain jo card ke jumlay hi se nikli hon, har ek zyada se zyada 5 alfaaz; steps/list/compare ke liye lazmi), " +
-      "big (card ka sab se ahem ek lafz ya number Urdu me, jese چار ya نون ya صحت). " +
+      "big (card ka sab se ahem ek lafz ya number Urdu me, jese چار ya نون ya صحت), " +
+      "badge (chhota Urdu pill text jo card ka khulasa ho, jese دو حرکات ya چار حرکات ya غنہ کے ساتھ; na ho to khaali), " +
+      "harakaat (agar card me مد/کھینچنے ki miqdar hai to number: 0, 2, 4 ya 6; warna 0), " +
+      "chosen (compare/choice card me sahi/chuna hua option ka number 0 ya 1; warna -1). " +
       "Pehla card hook ho, aakhri card me share/comment ki dawat ho. " +
-      "Sirf JSON array wapas karo, koi aur text nahi: [{\"headline\":\"...\",\"urdu\":\"...\",\"graphic\":\"...\",\"items\":[\"...\"],\"misal\":\"...\",\"label\":\"...\",\"icons\":[\"...\",\"...\"],\"layout\":\"...\",\"anim\":\"...\",\"points\":[\"...\"],\"big\":\"...\"}]\n\nText:\n" + text;
+      "Sirf JSON array wapas karo, koi aur text nahi: [{\"headline\":\"...\",\"urdu\":\"...\",\"graphic\":\"...\",\"items\":[\"...\"],\"misal\":\"...\",\"label\":\"...\",\"icons\":[\"...\",\"...\"],\"layout\":\"...\",\"anim\":\"...\",\"points\":[\"...\"],\"big\":\"...\",\"badge\":\"...\",\"harakaat\":0,\"chosen\":-1}]\n\nText:\n" + text;
     return fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent", {
       method:"POST",
       headers:{ "Content-Type":"application/json", "x-goog-api-key":key },
@@ -5105,7 +5108,7 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
         return { headline:String(c.headline||"").slice(0,60),
                  urdu:String(c.urdu||""), spoken:String(c.urdu||""),
                  graphic:String(c.graphic||"").toLowerCase().trim(),
-                 items:vmItemsFor({ headline:String(c.headline||""), urdu:String(c.urdu||""),
+                 items:vmItemsFor({ headline:String(c.headline||""), urdu:String(c.urdu||""), graphic:String(c.graphic||"").toLowerCase().trim(),
                    items:Array.isArray(c.items) ? c.items.slice(0,4).map(function(x){ return String(x).slice(0,16); }).filter(Boolean) : [] }),
                  misal:String(c.misal||"").slice(0,60),
                  label:String(c.label||"").toUpperCase().replace(/[^A-Z0-9 /-]/g,"").slice(0,26),
@@ -5117,7 +5120,10 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
                  anim:String(c.anim||"").toLowerCase().trim(),
                  points:(Array.isArray(c.points)?c.points:[])
                    .map(function(x){ return String(x).slice(0,42); }).filter(Boolean).slice(0,4),
-                 big:String(c.big||"").slice(0,18) };
+                 big:String(c.big||"").slice(0,18),
+                 badge:String(c.badge||"").slice(0,30),
+                 harakaat:[0,2,4,6].indexOf(Number(c.harakaat)) > -1 ? Number(c.harakaat) : 0,
+                 chosen:(Number(c.chosen) === 0 || Number(c.chosen) === 1) ? Number(c.chosen) : -1 };
       }).filter(function(c){ return c.urdu; });
     });
   }
@@ -5331,6 +5337,10 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
   /* boxes: AI ke items sirf tab jab text ke asal alfaaz/haroof hon */
   var VM_KNOWN_ITEMS = ["اظہار","ادغام","اقلاب","اخفاء","اخفا","تنوین","غنہ","نون ساکن","تجوید","قلقلہ","وقف"];
   function vmItemsFor(card){
+    /* tajweed me harf/misal tiles text me lafz-ba-lafz na bhi hon to
+       asal sikhanay wala visual hain (مَا، جَآءَ) — wohi rakho */
+    if (card && card.graphic === "tajweed" && card.items && card.items.length)
+      return card.items.slice(0, 4);
     var text = vmNorm(((card && card.headline) || "") + " " + ((card && card.urdu) || ""));
     var items = ((card && card.items) || []).filter(function(it){
       var n = vmNorm(it).trim();
@@ -6119,6 +6129,12 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
      bhi alag; panel ke rang theme ke 3 shades me ghoomte hain taake
      lagatar do cards ek jaisay na lagen. ===== */
   var VM_VIDEO_THEMES = {
+    journey: { label:"Journey Cream Tiles", dot:"#7c2d4e", pattern:"journey",
+      frame1:"#fff8ee", frame2:"#fdeedd", headerBg:"rgba(255,255,255,0.95)",
+      headerStroke:"#e8762d", headerText:"#5b2333", headerSub:"#0f766e",
+      track:"rgba(91,35,51,0.18)", fill:"#e8762d", headText:"#5b2333",
+      capBg:"rgba(91,35,51,0.96)", capText:"#ffffff", capHi:"#ffb020",
+      grid:"rgba(232,118,45,0.08)", palettes:["rose","sand","teal"] },
     hifz: { label:"Hifz Sabz Sunehra", dot:"#0a5c3f", pattern:"hifz",
       frame1:"#073d2a", frame2:"#021a12", headerBg:"rgba(4,38,26,0.92)",
       headerStroke:"#d4af37", headerText:"#fff8ea", headerSub:"#f3d98a",
@@ -6164,7 +6180,7 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
   };
   var VM_VIDEO_THEME_NAMES = Object.keys(VM_VIDEO_THEMES);
   function vmVideoTheme(key){
-    return VM_VIDEO_THEMES[key] || VM_VIDEO_THEMES.hifz;
+    return VM_VIDEO_THEMES[key] || VM_VIDEO_THEMES.journey;
   }
   function vmThemePalette(key, idx){
     var vt = vmVideoTheme(key);
@@ -6219,6 +6235,19 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
         card.points = pts;
       }
       if (!card.big) card.big = (card.items && card.items[0]) || card.headline || "";
+      /* Journey pattern: harakaat text se pehchano (AI na de to bhi) */
+      var htxt = String(card.headline || "") + " " + String(card.urdu || "") + " " +
+                 String(card.badge || "");
+      if ([2,4,6].indexOf(Number(card.harakaat)) < 0){
+        if (/(چھ|6|٦)\s*(حرکات|حرکت)/.test(htxt)) card.harakaat = 6;
+        else if (/(چار|4|٤)\s*(حرکات|حرکت)/.test(htxt)) card.harakaat = 4;
+        else if (/(دو|2|٢)\s*(حرکات|حرکت)/.test(htxt)) card.harakaat = 2;
+        else card.harakaat = 0;
+      }
+      if (!card.badge && card.harakaat)
+        card.badge = ({2:"دو حرکات",4:"چار حرکات",6:"چھ حرکات"})[card.harakaat];
+      if (card.chosen !== 0 && card.chosen !== 1)
+        card.chosen = (layout === "compare") ? 0 : -1;
     });
     return cards;
   }
@@ -6761,6 +6790,273 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
     var at = anim && typeof anim.t === "number" ? anim.t : 1.2;
     var ap = anim && typeof anim.p === "number" ? anim.p : 0;
     var vt0 = vmVideoTheme(opt && opt.theme);
+
+  /* ===== v5.39 Quranic Journey pattern, rang apne =====
+     Cream pas-e-manzar, upar chhota brand, har scene me fixed bara
+     Urdu title + patli line, beech me bara safed gol kono wala card,
+     harf tiles grid me ek ek karke pop/fade (ek harf ho to halka
+     daira), badge pill aur us ke neeche harakaat jitni pill bars,
+     choice scene me do option box, chuna hua numayan border se,
+     neeche caption bar me bola jane wala jumla awaaz ke sath. */
+  function vmDrawJourneyFrame(cv, opt, card, cardIdx, total, wordIdx, anim){
+    var at = anim && typeof anim.t === "number" ? anim.t : 1.2;
+    var ap = anim && typeof anim.p === "number" ? anim.p : 0;
+    var c = cv.getContext("2d"), W = 1080, H = 1920;
+    var ink = "#5b2333", teal = "#0f766e", coral = "#e8762d",
+        amber = "#ffb020", soft = "#fde8d7";
+    c.save();
+    if (opt && typeof opt._alpha === "number")
+      c.globalAlpha = Math.max(0, Math.min(1, opt._alpha));
+    var g = c.createLinearGradient(0, 0, 0, H);
+    g.addColorStop(0, "#fffaf1"); g.addColorStop(1, "#fdeedd");
+    c.fillStyle = g; c.fillRect(0, 0, W, H);
+    /* halke nuqtay wala apna pattern */
+    c.fillStyle = "rgba(232,118,45,0.10)";
+    for (var py = 60; py < H; py += 120)
+      for (var px = 60 + ((py / 120) % 2) * 60; px < W; px += 120){
+        c.beginPath(); c.arc(px, py, 7, 0, Math.PI * 2); c.fill();
+      }
+    c.textAlign = "center"; c.textBaseline = "middle";
+
+    /* upar chhota logo/brand */
+    var brand = String((opt && opt.name) || card.label || "سبق").trim();
+    var brandUrdu = /[\u0600-\u06FF]/.test(brand);
+    c.fillStyle = ink;
+    c.beginPath(); c.arc(W/2, 104, 46, 0, Math.PI * 2); c.fill();
+    c.strokeStyle = amber; c.lineWidth = 4;
+    c.beginPath(); c.arc(W/2, 104, 46, 0, Math.PI * 2); c.stroke();
+    c.fillStyle = "#fff";
+    c.font = brandUrdu ? "700 52px 'Alvi Nastaliq','Noto Nastaliq Urdu',serif"
+                       : "900 46px Poppins, sans-serif";
+    c.fillText(brand.charAt(0).toUpperCase(), W/2, 108);
+    c.fillStyle = ink;
+    c.font = brandUrdu ? "700 46px 'Alvi Nastaliq','Noto Nastaliq Urdu',serif"
+                       : "800 38px Poppins, sans-serif";
+    c.fillText(brand, W/2, 188);
+    if (opt && opt.phone){
+      c.font = "600 32px Poppins, sans-serif"; c.fillStyle = teal;
+      c.fillText(String(opt.phone), W/2, 234);
+    }
+
+    /* fixed bara Urdu title har scene me + patli line */
+    var title = String((opt && opt.title) || card.headline || "").trim();
+    var titleUrdu = /[\u0600-\u06FF]/.test(title);
+    c.fillStyle = ink;
+    c.font = titleUrdu ? "700 104px 'Alvi Nastaliq','Noto Nastaliq Urdu',serif"
+                       : "900 76px Poppins, sans-serif";
+    var tl = vmWrap(c, title, 920).slice(0, 2);
+    tl.forEach(function(l, i){ c.fillText(l, W/2, 330 + i * 128); });
+    var lineY = 330 + (tl.length - 1) * 128 + 82;
+    c.fillStyle = coral;
+    vmRoundRect(c, W/2 - 150, lineY, 300, 9, 5); c.fill();
+    c.save(); c.translate(W/2, lineY + 4); c.rotate(Math.PI / 4);
+    c.fillStyle = amber; c.fillRect(-12, -12, 24, 24); c.restore();
+
+    /* beech me bara safed gol kono wala card */
+    var cardX = 90, cardY = 540, cardW = 900, cardH = 720;
+    c.save();
+    c.shadowColor = "rgba(91,35,51,0.20)"; c.shadowBlur = 44;
+    c.shadowOffsetY = 16;
+    c.fillStyle = "#ffffff";
+    vmRoundRect(c, cardX, cardY, cardW, cardH, 52); c.fill();
+    c.restore();
+    c.strokeStyle = "rgba(232,118,45,0.35)"; c.lineWidth = 3;
+    vmRoundRect(c, cardX, cardY, cardW, cardH, 52); c.stroke();
+
+    var items = ((card.items && card.items.length) ? card.items : vmItemsFor(card)).slice(0, 6);
+    if (!items.length && card.big) items = [String(card.big)];
+    var isChoice = (card.layout === "compare" || card.chosen === 0 || card.chosen === 1) &&
+                   items.length >= 2;
+    var innerCy = cardY + 330;
+    if (isChoice){
+      /* do option box, chuna hua numayan border se (pehla dayen, RTL) */
+      var opts2 = items.slice(0, 2);
+      opts2.forEach(function(it, i){
+        var e = vmAt(ap, at, 0.12 + i * 0.2);
+        if (e <= 0) return;
+        var bw = 380, bh = 420;
+        var bx = i === 0 ? W/2 + 24 : W/2 - 24 - bw;
+        var chosen = (card.chosen === i);
+        c.save();
+        c.globalAlpha *= Math.max(0, Math.min(1, e * 1.5));
+        c.translate(bx + bw/2, innerCy + (1 - e) * 50);
+        var sc = 0.9 + 0.1 * vmEaseOutBack(e); c.scale(sc, sc);
+        c.fillStyle = chosen ? "#fff7e8" : "#f6f1ea";
+        vmRoundRect(c, -bw/2, -bh/2, bw, bh, 40); c.fill();
+        c.strokeStyle = chosen ? coral : "rgba(91,35,51,0.22)";
+        c.lineWidth = chosen ? 10 : 3;
+        vmRoundRect(c, -bw/2, -bh/2, bw, bh, 40); c.stroke();
+        if (chosen){
+          c.fillStyle = coral;
+          c.beginPath(); c.arc(bw/2 - 8, -bh/2 + 8, 42, 0, Math.PI * 2); c.fill();
+          c.strokeStyle = "#fff"; c.lineWidth = 10; c.lineCap = "round";
+          c.lineJoin = "round"; c.beginPath();
+          c.moveTo(bw/2 - 28, -bh/2 + 10); c.lineTo(bw/2 - 13, -bh/2 + 26);
+          c.lineTo(bw/2 + 14, -bh/2 - 12); c.stroke();
+        }
+        var ur = /[\u0600-\u06FF]/.test(it);
+        c.fillStyle = chosen ? ink : "rgba(91,35,51,0.55)";
+        vmFitFont(c, it, bw - 70, ur ? 150 : 84, ur, "800");
+        c.fillText(it, 0, 6);
+        c.restore();
+      });
+    } else if (items.length === 1){
+      /* ek harf ho to halka daira */
+      var e1 = vmAt(ap, at, 0.12);
+      if (e1 > 0){
+        c.save();
+        c.globalAlpha *= Math.max(0, Math.min(1, e1 * 1.5));
+        c.translate(W/2, innerCy);
+        var sc1 = 0.8 + 0.2 * vmEaseOutBack(e1); c.scale(sc1, sc1);
+        c.fillStyle = "#e6f4f1";
+        c.beginPath(); c.arc(0, 0, 250, 0, Math.PI * 2); c.fill();
+        c.strokeStyle = "rgba(15,118,110,0.45)"; c.lineWidth = 4;
+        c.beginPath(); c.arc(0, 0, 250, 0, Math.PI * 2); c.stroke();
+        c.strokeStyle = "rgba(232,118,45,0.5)"; c.lineWidth = 3;
+        c.beginPath(); c.arc(0, 0, 286, 0, Math.PI * 2); c.stroke();
+        var ur1 = /[\u0600-\u06FF]/.test(items[0]);
+        c.fillStyle = teal;
+        vmFitFont(c, items[0], 420, ur1 ? 260 : 170, ur1, "800");
+        c.fillText(items[0], 0, 10);
+        c.restore();
+      }
+    } else {
+      /* harf tiles grid me khud tartib, ek ek karke pop/fade */
+      var n = items.length;
+      var cols = n <= 2 ? n : (n <= 4 ? 2 : 3);
+      var rows = Math.ceil(n / cols);
+      var gap = 34;
+      var tw = Math.min(330, (cardW - 150 - (cols - 1) * gap) / cols);
+      var th = Math.min(300, (520 - (rows - 1) * gap) / rows);
+      items.forEach(function(it, i){
+        var e = vmAt(ap, at, 0.1 + i * 0.16);
+        if (e <= 0) return;
+        var col = i % cols, row = Math.floor(i / cols);
+        var rowN = Math.min(cols, n - row * cols);
+        var rowW = rowN * tw + (rowN - 1) * gap;
+        /* RTL: pehla tile dayen taraf */
+        var tx = W/2 + rowW/2 - tw/2 - col * (tw + gap);
+        var ty = innerCy - (rows * th + (rows - 1) * gap)/2 + th/2 + row * (th + gap);
+        c.save();
+        c.globalAlpha *= Math.max(0, Math.min(1, e * 1.5));
+        c.translate(tx, ty + (1 - e) * 44);
+        var sc = 0.75 + 0.25 * vmEaseOutBack(e); c.scale(sc, sc);
+        c.shadowColor = "rgba(91,35,51,0.16)"; c.shadowBlur = 24;
+        c.shadowOffsetY = 10;
+        c.fillStyle = "#ffffff";
+        vmRoundRect(c, -tw/2, -th/2, tw, th, 36); c.fill();
+        c.shadowColor = "transparent"; c.shadowBlur = 0; c.shadowOffsetY = 0;
+        c.strokeStyle = "rgba(15,118,110,0.28)"; c.lineWidth = 3;
+        vmRoundRect(c, -tw/2, -th/2, tw, th, 36); c.stroke();
+        var ur = /[\u0600-\u06FF]/.test(it);
+        c.fillStyle = teal;
+        vmFitFont(c, it, tw - 48, ur ? 170 : 92, ur, "800");
+        c.fillText(it, 0, 8);
+        c.restore();
+      });
+    }
+
+    /* badge pill card ke neeche kinare par */
+    var badge = String(card.badge || "").trim();
+    var harakaat = [2,4,6].indexOf(Number(card.harakaat)) > -1 ? Number(card.harakaat) : 0;
+    var badgeY = cardY + cardH - 6;
+    if (badge){
+      var be = vmAt(ap, at, 0.45);
+      if (be > 0){
+        c.save();
+        c.globalAlpha *= Math.max(0, Math.min(1, be * 1.5));
+        var bur = /[\u0600-\u06FF]/.test(badge);
+        c.font = bur ? "700 58px 'Alvi Nastaliq','Noto Nastaliq Urdu',serif"
+                     : "800 48px Poppins, sans-serif";
+        var bw2 = Math.min(720, c.measureText(badge).width + 120);
+        c.translate(W/2, badgeY + (1 - be) * 30);
+        var bsc = 0.85 + 0.15 * vmEaseOutBack(be); c.scale(bsc, bsc);
+        c.fillStyle = amber;
+        vmRoundRect(c, -bw2/2, -52, bw2, 104, 52); c.fill();
+        c.strokeStyle = coral; c.lineWidth = 4;
+        vmRoundRect(c, -bw2/2, -52, bw2, 104, 52); c.stroke();
+        c.fillStyle = ink;
+        c.fillText(badge, 0, 4);
+        c.restore();
+      }
+    }
+    /* harakaat jitni chhoti pill bars, awaaz ke sath ek ek roshan */
+    if (harakaat){
+      var barW = 104, barGap = 26;
+      var totalBW = harakaat * barW + (harakaat - 1) * barGap;
+      var lit = Math.max(0, Math.min(harakaat,
+        Math.floor((ap > 0 ? ap : Math.min(1, at / 2.4)) * harakaat) + (ap > 0 ? 1 : 0)));
+      for (var b = 0; b < harakaat; b++){
+        var be2 = vmAt(ap, at, 0.55 + b * 0.09);
+        if (be2 <= 0) continue;
+        var bx2 = W/2 - totalBW/2 + b * (barW + barGap);
+        c.save();
+        c.globalAlpha *= Math.max(0, Math.min(1, be2 * 1.5));
+        c.fillStyle = b < lit ? coral : soft;
+        vmRoundRect(c, bx2, badgeY + 92, barW, 34, 17); c.fill();
+        c.strokeStyle = "rgba(232,118,45,0.55)"; c.lineWidth = 2.5;
+        vmRoundRect(c, bx2, badgeY + 92, barW, 34, 17); c.stroke();
+        c.restore();
+      }
+    } else if (card.misal){
+      var me = vmAt(ap, at, 0.55);
+      if (me > 0){
+        c.save(); c.globalAlpha *= Math.max(0, Math.min(1, me * 1.5));
+        c.fillStyle = ink;
+        vmFitFont(c, String(card.misal), 820, 54, true);
+        c.fillText(String(card.misal), W/2, badgeY + 104);
+        c.restore();
+      }
+    }
+
+    /* scene dots */
+    if (total > 1){
+      var dotGap = 34, dotX = W/2 - (total - 1) * dotGap / 2;
+      for (var d = 0; d < total; d++){
+        c.fillStyle = d === cardIdx ? coral : "rgba(91,35,51,0.28)";
+        c.beginPath();
+        c.arc(dotX + d * dotGap, 1478, d === cardIdx ? 10 : 7, 0, Math.PI * 2);
+        c.fill();
+      }
+    }
+
+    /* neeche caption bar: bola jane wala jumla, lafz awaaz ke sath */
+    var capY = 1530, capH = 250;
+    c.fillStyle = ink;
+    vmRoundRect(c, 70, capY, W - 140, capH, 40); c.fill();
+    c.strokeStyle = "rgba(255,176,32,0.65)"; c.lineWidth = 3;
+    vmRoundRect(c, 70, capY, W - 140, capH, 40); c.stroke();
+    var words = String(card.urdu || "").split(/\s+/).filter(Boolean);
+    c.font = "700 62px 'Alvi Nastaliq','Noto Nastaliq Urdu',serif";
+    var lines = [], line = [];
+    words.forEach(function(w, wi){
+      var tt = line.map(function(o){ return o.w; }).concat([w]).join(" ");
+      if (c.measureText(tt).width > 820 && line.length){ lines.push(line); line = [{w:w, i:wi}]; }
+      else line.push({w:w, i:wi});
+    });
+    if (line.length) lines.push(line);
+    lines = lines.slice(0, 2);
+    var startCapY = capY + capH/2 - (lines.length - 1) * 62;
+    lines.forEach(function(ln, li){
+      var widths = ln.map(function(o){ return c.measureText(o.w).width; });
+      var totalW = widths.reduce(function(a, b){ return a + b; }, 0) + (ln.length - 1) * 22;
+      var cx = W/2 + totalW/2; /* RTL */
+      ln.forEach(function(o, oi){
+        cx -= widths[oi]/2;
+        c.fillStyle = o.i === wordIdx ? amber
+          : (wordIdx >= 0 && o.i < wordIdx) ? "#ffffff" : "rgba(255,255,255,0.55)";
+        c.fillText(o.w, cx, startCapY + li * 124);
+        cx -= widths[oi]/2 + 22;
+      });
+    });
+    c.textBaseline = "alphabetic";
+    c.restore();
+  }
+
+    if (vt0.pattern === "journey"){
+      vmDrawJourneyFrame(cv, opt, card, cardIdx, total, wordIdx, anim);
+      return;
+    }
     if (vt0.pattern === "hifz"){
       vmDrawHifzFrame(cv, opt, card, cardIdx, total, wordIdx, anim);
       return;
@@ -6948,10 +7244,10 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
       requestAnimationFrame(sizeInk); return;
     }
     var key = vmKey();
-    var name = "", phone = "", vmTheme = "hifz";
+    var name = "", phone = "", vmTheme = "journey";
     try { name = localStorage.getItem("qq_vm_name") || ""; phone = localStorage.getItem("qq_vm_phone") || "";
-          vmTheme = localStorage.getItem("qq_vm_theme_v2") || "hifz"; } catch(e){}
-    if (!VM_VIDEO_THEMES[vmTheme]) vmTheme = "hifz";
+          vmTheme = localStorage.getItem("qq_vm_theme_v3") || "journey"; } catch(e){}
+    if (!VM_VIDEO_THEMES[vmTheme]) vmTheme = "journey";
     var themeBtns = VM_VIDEO_THEME_NAMES.map(function(tk){
       var th = VM_VIDEO_THEMES[tk];
       return '<button type="button" class="dash-btn small vm-theme-btn" data-theme="' + tk + '" ' +
@@ -7028,7 +7324,7 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
     Array.prototype.forEach.call(document.querySelectorAll(".vm-theme-btn"), function(btn){
       btn.addEventListener("click", function(){
         vmTheme = btn.getAttribute("data-theme");
-        try { localStorage.setItem("qq_vm_theme_v2", vmTheme); } catch(e){}
+        try { localStorage.setItem("qq_vm_theme_v3", vmTheme); } catch(e){}
         Array.prototype.forEach.call(document.querySelectorAll(".vm-theme-btn"), function(b){
           var on = b.getAttribute("data-theme") === vmTheme;
           b.style.outline = on ? "3px solid #f5c542" : "";
@@ -7042,10 +7338,18 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
       if (!document.body.contains(cv) || vmState.busy) return;
       var pt = (performance.now() - pvStart) / 1000;
       var cyc = pt % 4.5;
-      vmDrawFrame(cv, opt(), { headline:"نون ساکن کے قاعدے", urdu:"نون ساکن اور تنوین کے چار قاعدے ہیں", graphic:"tajweed",
-          items:["اظہار","ادغام","اقلاب","اخفاء"], points:["اظہار","ادغام","اقلاب","اخفاء"],
-          misal:"", label:"TAJWEED", icons:["book","mic","star"],
-          layout:"tiles", anim:"pop", big:"نون" },
+      var pvOpt = opt();
+      var pvCard = vmTheme === "journey"
+        ? { headline:"مد کے قاعدے", urdu:"مد کو دو حرکات کے برابر کھینچ کر پڑھیں", graphic:"tajweed",
+            items:["مَا","مُو","مِی","مَٰ"], points:[], misal:"", label:"MADD",
+            icons:["book","mic","star"], layout:"tiles", anim:"pop", big:"مَا",
+            badge:"دو حرکات", harakaat:2, chosen:-1 }
+        : { headline:"نون ساکن کے قاعدے", urdu:"نون ساکن اور تنوین کے چار قاعدے ہیں", graphic:"tajweed",
+            items:["اظہار","ادغام","اقلاب","اخفاء"], points:["اظہار","ادغام","اقلاب","اخفاء"],
+            misal:"", label:"TAJWEED", icons:["book","mic","star"],
+            layout:"tiles", anim:"pop", big:"نون" };
+      pvOpt.title = pvCard.headline;
+      vmDrawFrame(cv, pvOpt, pvCard,
         0, 5, Math.min(6, Math.floor(cyc / 4.5 * 7)), { t:cyc, p:cyc / 4.5 });
       requestAnimationFrame(drawPreview);
     }
@@ -7094,7 +7398,7 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
       try {
         localStorage.setItem("qq_vm_name", $("vmName").value.trim());
         localStorage.setItem("qq_vm_phone", $("vmPhone").value.trim());
-        localStorage.setItem("qq_vm_theme_v2", vmTheme);
+        localStorage.setItem("qq_vm_theme_v3", vmTheme);
       } catch(e){}
       vmState.busy = true; $("vmOutBtns").style.display = "none";
       msg.textContent = "Script tayyar ho rahi hai…"; vmProgress(8, "Qadam 1/4 · Script aur graphics ka plan ban raha hai…");
@@ -7118,7 +7422,8 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
               graphic:fresh.graphic || old.graphic, items:fresh.items || old.items,
               misal:fresh.misal || old.misal, label:fresh.label || old.label,
               icons:fresh.icons || old.icons, layout:fresh.layout, theme:fresh.theme,
-              anim:fresh.anim, points:fresh.points, big:fresh.big };
+              anim:fresh.anim, points:fresh.points, big:fresh.big,
+              badge:fresh.badge, harakaat:fresh.harakaat, chosen:fresh.chosen };
           }));
           vmState.cards = merged;
           msg.textContent = "♻️ Wahi text hai — purani awaaz istemal ho rahi hai, nayi call nahi lagi. Graphics naye hain."; vmProgress(45, "Qadam 2/4 · Purani awaaz mil gayi (cache), nayi call nahi lagi");
@@ -7145,7 +7450,8 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
             cards:cards.map(function(c){ return { headline:c.headline, urdu:c.urdu,
               spoken:c.spoken, graphic:c.graphic, items:c.items, misal:c.misal,
               label:c.label, icons:c.icons, layout:c.layout, theme:c.theme,
-              anim:c.anim, points:c.points, big:c.big }; }) });
+              anim:c.anim, points:c.points, big:c.big, badge:c.badge,
+              harakaat:c.harakaat, chosen:c.chosen }; }) });
           return { cards:cards, buffers:vmSplitBuffer(tts.buf, cards, actx), actx:actx };
         });
       })
@@ -7171,6 +7477,7 @@ if("serviceWorker" in navigator && location.protocol==="https:"){
 
   /* canvas + awaaz record karke video blob banao (1080x1920) */
   function vmRecord(cv, opt, cards, buffers, actx){
+    if (cards && cards.length && !opt.title) opt.title = cards[0].headline || "";
     return new Promise(function(resolve, reject){
       var dest = actx.createMediaStreamDestination();
       var stream = cv.captureStream(30);

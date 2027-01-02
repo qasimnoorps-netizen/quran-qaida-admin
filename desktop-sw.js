@@ -1,6 +1,6 @@
 /* ParhaDo Desktop — service worker.
    App shell cache; kitab ke safhay mangne par cache (dobara khulne par tez). */
-var CACHE = "parhado-desktop-v538";
+var CACHE = "parhado-desktop-v539";
 var SHELL = ["desktop.html","videomaker.html","videomaker-free.html","desktop-manifest.webmanifest",
   "desktop-icon-192.png","desktop-icon-512.png"];
 self.addEventListener("install", function(e){
